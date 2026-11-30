@@ -581,9 +581,10 @@ test("queued onsite ticket preserves acknowledged step only when acknowledged, n
   t.after(() => acknowledgedQueued.unmount());
   await acknowledgedQueued.flush();
   const ackText = acknowledgedQueued.text();
-  assert.ok(ackText.includes("Đã tiếp nhận xử lý"));
+  assert.ok(ackText.includes("Nhân viên vận hành đã tiếp nhận"));
+  assert.ok(ackText.includes("Đã xếp lịch kiểm tra tại tủ"));
   assert.ok(ackText.includes("Chờ nhân viên xuất phát đến tủ"));
-  assert.equal(ackText.includes("Đang chờ nhân viên vận hành tiếp nhận"), false);
+  assert.equal(ackText.includes("Nhân viên vận hành sẽ tiếp nhận"), false);
   assert.equal(ackText.includes("Nguyễn Văn Hùng"), false);
 
   const openQueued = mountIncidentDetailScreen(
@@ -610,8 +611,8 @@ test("queued onsite ticket preserves acknowledged step only when acknowledged, n
   t.after(() => openQueued.unmount());
   await openQueued.flush();
   const openText = openQueued.text();
-  assert.ok(openText.includes("Đang chờ nhân viên vận hành tiếp nhận"));
-  assert.equal(openText.includes("Đã tiếp nhận xử lý"), false);
+  assert.ok(openText.includes("Chờ nhân viên vận hành tiếp nhận"));
+  assert.equal(openText.includes("Nhân viên vận hành đã tiếp nhận"), false);
   assert.equal(openText.includes("Nguyễn Văn Hùng"), false);
 });
 
@@ -776,8 +777,9 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
   await staleStage4Open.flush();
 
   const text = staleStage4Open.text();
-  assert.equal(text.includes("Đã tiếp nhận xử lý"), false);
-  assert.ok(text.includes("Chờ tiếp nhận xử lý"));
+  assert.equal(text.includes("Nhân viên vận hành đã tiếp nhận"), false);
+  assert.ok(text.includes("Chờ nhân viên vận hành tiếp nhận"));
+  assert.ok(text.includes("Nhân viên vận hành sẽ tiếp nhận"));
   assert.equal(text.includes("còn khoảng"), false);
   assert.equal(text.includes("Nhân viên đang đến tủ"), false);
 
@@ -804,9 +806,9 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
   t.after(() => staleStage5Open.unmount());
   await staleStage5Open.flush();
   const stage5Text = staleStage5Open.text();
-  assert.equal(stage5Text.includes("Đã tiếp nhận xử lý"), false);
-  assert.equal(stage5Text.includes("Nhân viên vận hành đã có mặt"), false);
-  assert.ok(stage5Text.includes("Chờ tiếp nhận xử lý"));
+  assert.equal(stage5Text.includes("Nhân viên vận hành đã tiếp nhận"), false);
+  assert.equal(stage5Text.includes("Nhân viên đã có mặt tại tủ"), false);
+  assert.ok(stage5Text.includes("Chờ nhân viên vận hành tiếp nhận"));
 
   // When genuinely acknowledged (status=1, acknowledgedAt set), milestone and countdown still appear
   const validEnRoute = mountIncidentDetailScreen(
@@ -834,7 +836,7 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
   await validEnRoute.flush();
 
   const validText = validEnRoute.text();
-  assert.ok(validText.includes("Đã tiếp nhận xử lý"));
+  assert.ok(validText.includes("Nhân viên vận hành đã tiếp nhận"));
   assert.ok(validText.includes("còn khoảng 10 phút"));
 });
 
@@ -1092,4 +1094,154 @@ test("resolved ticket after post-maintenance direct OnSite shows only 18:10 arri
       assert.ok(full.includes("Đã hoàn tất bảo trì"));
     }
   }
+});
+
+test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in chronological order and legacy missing schedule omits guessed time", async (t) => {
+  const formatShort = (iso) =>
+    new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
+
+  const createdIso = "2026-11-30T14:40:33Z";
+  const ackIso = "2026-11-30T14:41:26Z";
+  const scheduleIso = "2026-11-30T15:26:15Z";
+  const assignIso = "2026-11-30T15:40:00Z";
+  const createdLabel = formatShort(createdIso);
+  const ackLabel = formatShort(ackIso);
+  const scheduleLabel = formatShort(scheduleIso);
+  const assignLabel = formatShort(assignIso);
+
+  const separated = mountIncidentDetailScreen(
+    baseDetail({
+      referenceCode: "INC-49E1618A",
+      status: 1,
+      workflowStage: 3,
+      requiresSiteVisit: true,
+      createdAt: createdIso,
+      acknowledgedAt: ackIso,
+      activeDispatch: {
+        id: "disp-49e",
+        status: 0,
+        operatorUserId: null,
+        operatorName: null,
+        estimatedMinutes: null,
+        estimatedArrivalAt: null,
+        departedAt: null,
+        arrivedAt: null,
+        affectedIncidentCount: 0,
+      },
+      actions: [
+        { id: "c1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: createdIso },
+        { id: "c2", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Nhân viên vận hành đã tiếp nhận và đang kiểm tra sự cố.", createdAt: ackIso },
+        { id: "c3", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "SiteVisitRequested", fromStatus: null, toStatus: null, notes: "Sự cố đã được xếp lịch hỗ trợ kiểm tra trực tiếp tại tủ.", createdAt: scheduleIso },
+        { id: "c4", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchAssigned", fromStatus: null, toStatus: null, notes: "Đã phân công nhân viên đến tủ.", createdAt: assignIso },
+      ],
+    })
+  );
+  t.after(() => separated.unmount());
+  await separated.flush();
+
+  const fullText = separated.text().replace(/\s+/g, " ");
+  const progress = separated.progressText().replace(/\s+/g, " ");
+
+  // Status + Next step directly under referenceCode
+  const refIdx = fullText.indexOf("Mã theo dõi: INC-49E1618A");
+  const statusIdx = fullText.indexOf("Đã xếp lịch kiểm tra tại tủ", refIdx);
+  const nextIdx = fullText.indexOf("Chờ nhân viên xuất phát đến tủ", statusIdx);
+  assert.ok(refIdx >= 0 && statusIdx > refIdx && nextIdx > statusIdx);
+  assert.equal(fullText.includes("Dự kiến đến lúc"), false);
+  assert.equal(fullText.includes("Chưa có giờ đến dự kiến"), false);
+
+  // Separate timestamps in chronological order: Created (21:40) -> Acknowledged (21:41) -> Scheduled (22:26), NOT 22:40
+  const stepCreatedIdx = progress.indexOf(`Hệ thống đã nhận báo cáo ${createdLabel}`);
+  const stepAckIdx = progress.indexOf(`Nhân viên vận hành đã tiếp nhận Tiếp nhận lúc ${ackLabel}`);
+  const stepScheduleIdx = progress.indexOf(`Đã xếp lịch kiểm tra tại tủ Xếp lịch lúc ${scheduleLabel}`);
+  assert.ok(stepCreatedIdx >= 0, `Expected created step with ${createdLabel} in: ${progress}`);
+  assert.ok(stepAckIdx > stepCreatedIdx, `Expected ack step (${ackLabel}) after created in: ${progress}`);
+  assert.ok(stepScheduleIdx > stepAckIdx, `Expected scheduled step (${scheduleLabel}) after ack in: ${progress}`);
+  // Scheduled step must NOT reuse createdAt (21:40) or DispatchAssigned (22:40)
+  assert.equal(progress.includes(`Xếp lịch lúc ${createdLabel}`), false);
+  assert.equal(progress.includes(`Xếp lịch lúc ${assignLabel}`), false);
+  // Assignment remains visible in full activity log
+  assert.ok(fullText.includes("Đã phân công nhân viên đến tủ"));
+
+  // Legacy data missing SiteVisitRequested/SiteVisitAutoQueued: leaves schedule time blank while preserving DispatchAssigned/Synced in log
+  const legacy = mountIncidentDetailScreen(
+    baseDetail({
+      referenceCode: "INC-LEGACY",
+      status: 1,
+      workflowStage: 3,
+      requiresSiteVisit: true,
+      createdAt: createdIso,
+      acknowledgedAt: ackIso,
+      activeDispatch: null,
+      actions: [
+        { id: "l1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: createdIso },
+        { id: "l2", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Nhân viên vận hành đã tiếp nhận.", createdAt: ackIso },
+        { id: "l3", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchAssigned", fromStatus: null, toStatus: null, notes: "Đã phân công nhân viên đến tủ.", createdAt: assignIso },
+        { id: "l4", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchSynced", fromStatus: null, toStatus: null, notes: "Đã ghép vào chuyến hỗ trợ hiện có.", createdAt: assignIso },
+      ],
+    })
+  );
+  t.after(() => legacy.unmount());
+  await legacy.flush();
+  const legacyProgress = legacy.progressText().replace(/\s+/g, " ");
+  const legacyFullText = legacy.text().replace(/\s+/g, " ");
+  assert.ok(legacyProgress.includes(`Hệ thống đã nhận báo cáo ${createdLabel}`));
+  assert.ok(legacyProgress.includes("Đã xếp lịch kiểm tra tại tủ"));
+  assert.equal(legacyProgress.includes(`Xếp lịch lúc ${createdLabel}`), false);
+  assert.equal(legacyProgress.includes(`Xếp lịch lúc ${assignLabel}`), false);
+  assert.equal(legacyProgress.includes("Xếp lịch lúc"), false);
+  assert.ok(legacyFullText.includes("Đã phân công nhân viên đến tủ"));
+  assert.ok(legacyFullText.includes("Đã ghép vào chuyến hỗ trợ hiện có"));
+});
+
+test("submitted open ticket and en-route without ETA render required status/next-step copy", async (t) => {
+  const submitted = mountIncidentDetailScreen(
+    baseDetail({
+      referenceCode: "INC-OPEN1",
+      status: 0,
+      workflowStage: 0,
+      acknowledgedAt: null,
+      requiresSiteVisit: false,
+      activeDispatch: null,
+      actions: [
+        { id: "o1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: "2026-11-30T17:30:00Z" },
+      ],
+    })
+  );
+  t.after(() => submitted.unmount());
+  await submitted.flush();
+  const subText = submitted.text();
+  assert.ok(subText.includes("Đã gửi báo cáo"));
+  assert.ok(subText.includes("Nhân viên vận hành sẽ tiếp nhận"));
+  assert.ok(subText.includes("Hệ thống đã nhận báo cáo"));
+  assert.equal(subText.includes("Nhân viên vận hành đã tiếp nhận"), false);
+  assert.equal(subText.includes("Chưa có giờ đến dự kiến"), false);
+
+  const enRouteNoEta = mountIncidentDetailScreen(
+    baseDetail({
+      referenceCode: "INC-NOETA2",
+      status: 1,
+      workflowStage: 4,
+      requiresSiteVisit: true,
+      acknowledgedAt: "2026-11-30T17:32:00Z",
+      activeDispatch: {
+        id: "disp-noeta",
+        status: 1,
+        operatorUserId: null,
+        operatorName: null,
+        estimatedMinutes: null,
+        estimatedArrivalAt: null,
+        departedAt: "2026-11-30T17:35:00Z",
+        arrivedAt: null,
+        affectedIncidentCount: 0,
+      },
+      actions: [],
+    })
+  );
+  t.after(() => enRouteNoEta.unmount());
+  await enRouteNoEta.flush();
+  const etaText = enRouteNoEta.text();
+  assert.ok(etaText.includes("Nhân viên đang đến tủ"));
+  assert.ok(etaText.includes("Nhân viên kiểm tra tại tủ"));
+  assert.ok(etaText.includes("Chưa có giờ đến dự kiến"));
 });

@@ -13,14 +13,13 @@ import {
   formatEtaCountdown,
   INCIDENT_CATEGORY_LABEL,
   incidentApi,
-  WORKFLOW_STAGE_LABEL,
   type IncidentActionItem,
   type IncidentDetail,
 } from "@/features/incidents/api";
 import { useMobileDataRevision } from "@/features/notifications/data-sync";
 
 const ACTION_LABELS: Record<string, string> = {
-  Created: "Đã gửi báo cáo",
+  Created: "Hệ thống đã nhận báo cáo",
   NoteAdded: "Cập nhật từ nhân viên",
   StatusChanged: "Cập nhật trạng thái",
   OperatorEnRoute: "Nhân viên đang đến tủ",
@@ -28,9 +27,9 @@ const ACTION_LABELS: Record<string, string> = {
   OperatorOnSite: "Nhân viên đã có mặt tại tủ",
   DispatchSynced: "Đã ghép vào chuyến hỗ trợ tủ",
   DispatchSyncedEnRoute: "Đã ghép vào chuyến đang đến tủ",
-  DispatchSyncedOnSite: "Đã tiếp nhận trực tiếp tại tủ",
-  SiteVisitRequested: "Đã xếp lịch đến tủ",
-  SiteVisitAutoQueued: "Đã tự xếp lịch đến tủ",
+  DispatchSyncedOnSite: "Nhân viên vận hành đã tiếp nhận tại tủ",
+  SiteVisitRequested: "Đã xếp lịch kiểm tra tại tủ",
+  SiteVisitAutoQueued: "Đã tự xếp lịch kiểm tra tại tủ",
   EmergencyUnlockAttempted: "Thử mở khóa khẩn cấp từ xa",
   OperatorAssigned: "Phân công nhân viên hỗ trợ",
   DispatchAssigned: "Đã phân công nhân viên hỗ trợ",
@@ -101,7 +100,7 @@ export default function IncidentDetailScreen(): JSX.Element {
     setRefreshing(false);
   };
 
-  const badge = item ? statusBadge(item) : null;
+  const summary = item ? buildStatusSummary(item, nowMs) : null;
   const steps = item ? buildProgressSteps(item, nowMs) : [];
   const actions: IncidentActionItem[] = item?.actions
     ? [...item.actions].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -120,22 +119,16 @@ export default function IncidentDetailScreen(): JSX.Element {
         {!item && !error ? <Skeleton className="h-96 rounded-3xl" /> : null}
         {item ? (
           <>
-            {item.activeDispatch ? (
-              <DispatchBanner item={item} nowMs={nowMs} />
-            ) : null}
-
             <LockerSupportCard lockerCode={item.lockerCode} reference={item.referenceCode ?? item.id} />
 
-            <View className="gap-2">
-              <View className="flex-row items-center justify-between gap-2">
-                <Typography.Heading className="flex-1 text-xl">{item.title}</Typography.Heading>
-                {badge ? <StatusBadge label={badge.label} tone={badge.tone} /> : null}
-              </View>
+            <View className="gap-3">
+              <Typography.Heading className="text-xl">{item.title}</Typography.Heading>
               {item.referenceCode ? (
                 <Typography.Paragraph className="text-xs text-muted">
                   Mã theo dõi: {item.referenceCode}
                 </Typography.Paragraph>
               ) : null}
+              {summary ? <StatusSummaryCard summary={summary} /> : null}
             </View>
 
             <Card>
@@ -161,16 +154,6 @@ export default function IncidentDetailScreen(): JSX.Element {
                     item.lockerCompartmentCode
                       ? `${item.lockerCode} · Ngăn ${item.lockerCompartmentCode}`
                       : item.lockerCode
-                  }
-                />
-                <Meta
-                  label="Hỗ trợ xử lý"
-                  value={
-                    item.status === 2
-                      ? "Bộ phận vận hành"
-                      : (item.workflowStage ?? 0) >= 1
-                        ? "Bộ phận vận hành đang xử lý"
-                        : "Đang chờ tiếp nhận"
                   }
                 />
                 <Typography.Paragraph>{item.description}</Typography.Paragraph>
@@ -276,71 +259,162 @@ function formatDateTimeLabel(iso?: string | null): string | null {
       }).format(date);
 }
 
-function DispatchBanner({
-  item,
-  nowMs,
-}: {
-  item: IncidentDetail;
-  nowMs: number;
-}): JSX.Element | null {
-  const dispatch = item.activeDispatch;
-  if (
-    !dispatch ||
-    item.status === 0 ||
-    item.status === 2 ||
-    item.status === 3 ||
-    (item.workflowStage !== undefined &&
-      item.workflowStage !== 3 &&
-      item.workflowStage !== 4 &&
-      item.workflowStage !== 5)
-  ) {
-    return null;
-  }
+type StatusSummary = {
+  statusLabel: string;
+  nextStepLabel: string;
+  etaLine: string | null;
+  tone: "warning" | "success" | "danger" | "default";
+};
 
-  const operatorLabel = "Nhân viên vận hành";
+function hasAcknowledgementEvidence(item: IncidentDetail, siteWorkflow: boolean): {
+  isAcknowledged: boolean;
+  ackIso: string | null;
+} {
+  const stage =
+    item.workflowStage ??
+    (item.status === 2 ? 8 : item.status === 3 ? 7 : item.status === 1 ? 1 : 0);
+  const resolved = item.status === 2 || stage === 8;
+  const escalated = item.status === 3 || stage === 7;
+  const ackActionIso =
+    (item.actions ?? []).find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)
+      ?.createdAt ?? null;
+  const ackIso = item.acknowledgedAt ?? ackActionIso;
+  const isAcknowledged =
+    Boolean(item.acknowledgedAt) ||
+    Boolean(ackActionIso) ||
+    item.status === 1 ||
+    resolved ||
+    escalated ||
+    (!siteWorkflow && (stage === 1 || stage === 2));
+  return { isAcknowledged, ackIso };
+}
 
-  if (dispatch.status === 1) {
-    const etaInfo = formatEtaCountdown(dispatch.estimatedArrivalAt, nowMs);
-    return (
-      <Card className="border border-warning bg-warning-soft">
-        <Card.Body className="gap-1">
-          <Typography.Heading className="text-base text-warning-soft-foreground">
-            Nhân viên đang đến tủ {item.lockerCode}
-          </Typography.Heading>
-          <Typography.Paragraph className="text-sm text-warning-soft-foreground">
-            {etaInfo
-              ? `${operatorLabel} đang di chuyển tới tủ hỗ trợ · Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel}).`
-              : `${operatorLabel} đang di chuyển tới tủ hỗ trợ · Chưa có giờ dự kiến.`}
-          </Typography.Paragraph>
-        </Card.Body>
-      </Card>
+function buildStatusSummary(item: IncidentDetail, nowMs: number): StatusSummary {
+  const stage =
+    item.workflowStage ??
+    (item.status === 2 ? 8 : item.status === 3 ? 7 : item.status === 1 ? 1 : 0);
+  const resolved = item.status === 2 || stage === 8;
+  const escalated = item.status === 3 || stage === 7;
+  const actions = item.actions ?? [];
+  const siteWorkflow =
+    Boolean(item.requiresSiteVisit) ||
+    Boolean(item.activeDispatch) ||
+    stage === 3 ||
+    stage === 4 ||
+    stage === 5 ||
+    actions.some((a) =>
+      [
+        "SiteVisitRequested",
+        "SiteVisitAutoQueued",
+        "DispatchAssigned",
+        "OperatorEnRoute",
+        "OperatorOnSite",
+        "DispatchSyncedEnRoute",
+        "DispatchSyncedOnSite",
+      ].includes(a.actionType)
     );
-  }
+  const { isAcknowledged } = hasAcknowledgementEvidence(item, siteWorkflow);
 
-  if (dispatch.status === 2) {
-    return (
-      <Card className="border border-success bg-success-soft">
-        <Card.Body className="gap-1">
-          <Typography.Heading className="text-base text-success-soft-foreground">
-            Nhân viên đã có mặt tại tủ {item.lockerCode}
-          </Typography.Heading>
-          <Typography.Paragraph className="text-sm text-success-soft-foreground">
-            {operatorLabel} đang trực tiếp kiểm tra và xử lý tại tủ.
-          </Typography.Paragraph>
-        </Card.Body>
-      </Card>
-    );
+  if (resolved) {
+    return {
+      statusLabel: "Đã giải quyết",
+      nextStepLabel: "Sự cố đã được đóng",
+      etaLine: null,
+      tone: "success",
+    };
   }
+  if (escalated) {
+    return {
+      statusLabel: "Đã chuyển cấp quản trị",
+      nextStepLabel: "Bộ phận quản trị đang xử lý",
+      etaLine: null,
+      tone: "danger",
+    };
+  }
+  if (!isAcknowledged) {
+    return {
+      statusLabel: "Đã gửi báo cáo",
+      nextStepLabel: "Nhân viên vận hành sẽ tiếp nhận",
+      etaLine: null,
+      tone: "warning",
+    };
+  }
+  if (stage === 6) {
+    return {
+      statusLabel: "Đang chờ bảo trì",
+      nextStepLabel: "Chờ kỹ thuật viên xử lý bảo trì",
+      etaLine: null,
+      tone: "warning",
+    };
+  }
+  if (stage === 5 && (!item.activeDispatch || item.activeDispatch.status === 2)) {
+    return {
+      statusLabel: "Nhân viên đã có mặt tại tủ",
+      nextStepLabel: "Nhân viên kiểm tra tại tủ",
+      etaLine: null,
+      tone: "success",
+    };
+  }
+  if (stage === 4 && (!item.activeDispatch || item.activeDispatch.status === 1)) {
+    const etaInfo = formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs);
+    return {
+      statusLabel: "Nhân viên đang đến tủ",
+      nextStepLabel: "Nhân viên kiểm tra tại tủ",
+      etaLine: etaInfo
+        ? `Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
+        : "Chưa có giờ đến dự kiến",
+      tone: "warning",
+    };
+  }
+  if (stage === 3 || item.activeDispatch?.status === 0) {
+    return {
+      statusLabel: "Đã xếp lịch kiểm tra tại tủ",
+      nextStepLabel: "Chờ nhân viên xuất phát đến tủ",
+      etaLine: null,
+      tone: "warning",
+    };
+  }
+  if (stage === 2) {
+    return {
+      statusLabel: "Đang xử lý từ xa",
+      nextStepLabel: "Chờ kết quả xử lý",
+      etaLine: null,
+      tone: "warning",
+    };
+  }
+  return {
+    statusLabel: "Nhân viên vận hành đã tiếp nhận",
+    nextStepLabel: "Đang kiểm tra sự cố",
+    etaLine: null,
+    tone: "warning",
+  };
+}
 
+function StatusSummaryCard({ summary }: { summary: StatusSummary }): JSX.Element {
+  const cardClass =
+    summary.tone === "success"
+      ? "border border-success bg-success-soft"
+      : summary.tone === "danger"
+        ? "border border-danger bg-danger-soft"
+        : "border border-warning bg-warning-soft";
   return (
-    <Card>
-      <Card.Body className="gap-1">
-        <Typography.Heading className="text-base">
-          Đã xếp lịch nhân viên tới tủ {item.lockerCode}
-        </Typography.Heading>
-        <Typography.Paragraph className="text-sm text-muted">
-          Sự cố đã nằm trong hàng đợi xử lý tại tủ. Bạn sẽ nhận thông báo ngay khi nhân viên xuất phát.
-        </Typography.Paragraph>
+    <Card className={cardClass}>
+      <Card.Body className="gap-2">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Typography.Paragraph className="text-xs text-muted">Trạng thái hiện tại</Typography.Paragraph>
+          <StatusBadge label={summary.statusLabel} tone={summary.tone} />
+        </View>
+        <View className="flex-row flex-wrap items-baseline justify-between gap-2">
+          <Typography.Paragraph className="text-xs text-muted">Bước tiếp theo</Typography.Paragraph>
+          <Typography.Heading className="flex-1 text-right text-sm">
+            {summary.nextStepLabel}
+          </Typography.Heading>
+        </View>
+        {summary.etaLine ? (
+          <Typography.Paragraph className="text-sm font-medium text-warning-soft-foreground">
+            {summary.etaLine}
+          </Typography.Paragraph>
+        ) : null}
       </Card.Body>
     </Card>
   );
@@ -360,20 +434,24 @@ function buildAcknowledgedStep(
   current: boolean;
 } {
   return {
-    title: isAcknowledged ? "Đã tiếp nhận xử lý" : "Chờ tiếp nhận xử lý",
+    title: isAcknowledged
+      ? "Nhân viên vận hành đã tiếp nhận"
+      : "Chờ nhân viên vận hành tiếp nhận",
     detail:
       !siteWorkflow && (stage === 1 || stage === 2)
         ? ackTime
-          ? `Nhân viên vận hành đã tiếp nhận và đang kiểm tra từ xa (${ackTime})`
-          : "Nhân viên vận hành đã tiếp nhận và đang kiểm tra từ xa"
+          ? `Đang kiểm tra từ xa (${ackTime})`
+          : "Đang kiểm tra từ xa"
         : isAcknowledged
           ? ackTime
-            ? `Nhân viên vận hành đã tiếp nhận lúc ${ackTime}`
-            : "Nhân viên vận hành đã tiếp nhận xử lý"
-          : "Đang chờ nhân viên vận hành tiếp nhận",
+            ? `Tiếp nhận lúc ${ackTime}`
+            : "Đã xác nhận tiếp nhận xử lý"
+          : "Nhân viên vận hành sẽ tiếp nhận",
     done: isAcknowledged,
     current:
-      !resolved && !escalated && (siteWorkflow ? false : stage === 1 || stage === 2),
+      !resolved &&
+      !escalated &&
+      (siteWorkflow ? !isAcknowledged : isAcknowledged && (stage === 1 || stage === 2)),
   };
 }
 
@@ -413,19 +491,8 @@ function buildProgressSteps(
     );
 
   const createdDetail = formatDateTimeLabel(item.createdAt) ?? "";
-  const ackActionTime = formatDateTimeLabel(
-    actions.find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)
-      ?.createdAt
-  );
-  const ackTime = formatDateTimeLabel(item.acknowledgedAt) ?? ackActionTime;
-  const isAcknowledged =
-    Boolean(item.acknowledgedAt) ||
-    Boolean(ackActionTime) ||
-    item.status === 1 ||
-    resolved ||
-    escalated ||
-    stage === 1 ||
-    stage === 2;
+  const { isAcknowledged, ackIso } = hasAcknowledgementEvidence(item, siteWorkflow);
+  const ackTime = formatDateTimeLabel(ackIso);
 
   if (!siteWorkflow) {
     const steps: Array<{
@@ -435,7 +502,7 @@ function buildProgressSteps(
       current: boolean;
     }> = [
       {
-        title: "Đã gửi báo cáo",
+        title: "Hệ thống đã nhận báo cáo",
         detail: createdDetail,
         done: true,
         current: !resolved && !escalated && stage === 0,
@@ -628,26 +695,56 @@ function buildProgressSteps(
       ? formatEtaCountdown(dispatch?.estimatedArrivalAt, nowMs)
       : null;
 
+  const siteVisitAction = findLatestAction(
+    (a) =>
+      ["SiteVisitRequested", "SiteVisitAutoQueued"].includes(a.actionType) &&
+      parseActionMs(a.createdAt) >= cycleResetMs
+  );
+  const siteVisitTime = formatDateTimeLabel(siteVisitAction?.createdAt);
+  const siteVisitMs = parseActionMs(siteVisitAction?.createdAt);
+  const ackMs = parseActionMs(ackIso);
+  const scheduledDone =
+    Boolean(siteVisitAction) ||
+    stage === 3 ||
+    enRouteDone ||
+    onSiteDone ||
+    hasMaintenance ||
+    Boolean(dispatch);
+  const createdStep = {
+    title: "Hệ thống đã nhận báo cáo",
+    detail: createdDetail,
+    done: true,
+    current: false,
+  };
+  const ackStep = buildAcknowledgedStep(
+    stage,
+    isAcknowledged,
+    ackTime,
+    resolved,
+    escalated,
+    true
+  );
+  const scheduledStep = {
+    title: "Đã xếp lịch kiểm tra tại tủ",
+    detail: siteVisitTime
+      ? `Xếp lịch lúc ${siteVisitTime}`
+      : "Đã ghi nhận xếp lịch kiểm tra tại tủ",
+    done: scheduledDone,
+    current: false,
+  };
+  const scheduledBeforeAck =
+    scheduledDone &&
+    ((!isAcknowledged && Boolean(siteVisitAction)) ||
+      (siteVisitMs > 0 && ackMs > 0 && siteVisitMs < ackMs));
+
   const steps: Array<{
     title: string;
     detail: string;
     done: boolean;
     current: boolean;
   }> = [
-    {
-      title: "Đã gửi & xếp lịch kiểm tra tại tủ",
-      detail: createdDetail,
-      done: true,
-      current: !resolved && !escalated && !isAcknowledged && (stage === 0 || stage === 3),
-    },
-    buildAcknowledgedStep(
-      stage,
-      isAcknowledged,
-      ackTime,
-      resolved,
-      escalated,
-      true
-    ),
+    createdStep,
+    ...(scheduledBeforeAck ? [scheduledStep, ackStep] : [ackStep, scheduledStep]),
   ];
 
   if (enRouteDone || (!resolved && !escalated && !onSiteDone && stage < 5)) {
@@ -661,15 +758,15 @@ function buildProgressSteps(
       detail:
         isAcknowledged && stage === 4
           ? etaInfo
-            ? `Nhân viên vận hành đang di chuyển · Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
-            : "Nhân viên vận hành đang di chuyển tới tủ · Chưa có giờ dự kiến"
+            ? `Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
+            : "Chưa có giờ đến dự kiến"
           : enRouteDone
             ? enRouteTime
               ? `Ghi nhận lúc ${enRouteTime}`
               : "Nhân viên đã xuất phát tới tủ"
             : isAcknowledged
-              ? "Đã tiếp nhận — chờ nhân viên bắt đầu di chuyển đến tủ."
-              : "Chuyến đang chờ xử lý, sẽ cập nhật khi nhân viên xuất phát.",
+              ? "Đã xếp lịch, đang chờ nhân viên xuất phát."
+              : "Nhân viên vận hành sẽ tiếp nhận trước khi xuất phát.",
       done: enRouteDone,
       current:
         !resolved &&
@@ -741,26 +838,6 @@ function buildProgressSteps(
   });
 
   return steps;
-}
-
-function statusBadge(item: IncidentDetail): {
-  label: string;
-  tone: "warning" | "success" | "danger" | "default";
-} {
-  if (item.status === 2 || item.workflowStage === 8) {
-    return { label: "Đã giải quyết", tone: "success" };
-  }
-  if (item.status === 3 || item.workflowStage === 7) {
-    return { label: "Đã chuyển cấp", tone: "danger" };
-  }
-  if (item.status === 0 && (item.workflowStage === 4 || item.workflowStage === 5)) {
-    return { label: "Chờ tiếp nhận xử lý", tone: "warning" };
-  }
-  const label =
-    item.workflowStage !== undefined
-      ? WORKFLOW_STAGE_LABEL[item.workflowStage]
-      : ["Mới tạo", "Đang xử lý", "Đã giải quyết", "Đã chuyển cấp"][item.status];
-  return { label: label ?? "Đang xử lý", tone: "warning" };
 }
 
 function Meta({ label, value }: { label: string; value: string }): JSX.Element {

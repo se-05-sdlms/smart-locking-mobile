@@ -1,5 +1,6 @@
 import { LockerSupportCard } from "@/features/support/locker-support-card";
 import { ParcelImage } from "@/components/ui/parcel-image";
+import { resolveParcelImageUri } from "@/features/parcels/image-uri";
 import { router, useFocusEffect } from "expo-router";
 import { Button, Card, Skeleton, Typography } from "heroui-native";
 import type { JSX } from "react";
@@ -167,7 +168,7 @@ export function DeliveryRequestDetailScreen({ id }: { id: string }): JSX.Element
             <Card>
               {request.parcelImageUrl ? (
                 <ParcelImage
-                  uri={request.parcelImageUrl}
+                  uri={resolveParcelImageUri(request.parcelImageUrl)}
                   className="h-64 w-full rounded-t-2xl bg-default"
                   contentFit="cover"
                   accessibilityLabel="Ảnh bưu kiện"

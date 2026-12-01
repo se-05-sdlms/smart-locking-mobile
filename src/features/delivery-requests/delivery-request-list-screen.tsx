@@ -4,6 +4,7 @@ import type { JSX } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 import { ParcelImage } from "@/components/ui/parcel-image";
+import { resolveParcelImageUri } from "@/features/parcels/image-uri";
 import { ScreenHeader } from "@/components/ui/resident-ui";
 import { ResidentFeed } from "@/components/ui/resident-feed";
 import { useResidentFeed } from "@/features/navigation/use-resident-feed";
@@ -118,7 +119,7 @@ function RequestCard({ item, now }: { item: PendingDeliveryRequest; now: number 
     <Card>
       {item.parcelImageUrl ? (
         <ParcelImage
-          uri={item.parcelImageUrl}
+          uri={resolveParcelImageUri(item.parcelImageUrl)}
           className="h-40 w-full rounded-t-2xl bg-default"
           contentFit="cover"
           accessibilityLabel="Ảnh bưu kiện do shipper cung cấp"

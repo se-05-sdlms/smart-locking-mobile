@@ -9,6 +9,7 @@ export type ParcelListItem = {
   lockerAddress: string;
   compartmentId: string;
   compartmentCode: string;
+  parcelImageUrl?: string | null;
   storedAt: string;
   pickupDueAt: string;
   maxStorageUntil: string;

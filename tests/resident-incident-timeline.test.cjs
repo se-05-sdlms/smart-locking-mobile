@@ -1245,3 +1245,113 @@ test("submitted open ticket and en-route without ETA render required status/next
   assert.ok(etaText.includes("Nhân viên kiểm tra tại tủ"));
   assert.ok(etaText.includes("Chưa có giờ đến dự kiến"));
 });
+
+test("resident new incident chips expose radio semantics and exclusive checked/selected state", async (t) => {
+  const slots = [];
+  const effects = [];
+  let cursor = 0;
+  let tree = null;
+  let queued = false;
+  let mounted = true;
+  const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const schedule = () => {
+    if (!mounted || queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (mounted) render();
+    });
+  };
+  const react = {
+    useState(initial) {
+      const i = cursor++;
+      slots[i] ??= { value: typeof initial === "function" ? initial() : initial };
+      return [slots[i].value, (next) => {
+        const val = typeof next === "function" ? next(slots[i].value) : next;
+        if (!Object.is(val, slots[i].value)) { slots[i].value = val; schedule(); }
+      }];
+    },
+    useRef(initial) { const i = cursor++; slots[i] ??= { current: initial }; return slots[i]; },
+    useEffect(fn, deps) {
+      const i = cursor++;
+      if (same(slots[i]?.deps, deps)) return;
+      const prev = slots[i];
+      const slot = { deps };
+      slots[i] = slot;
+      effects.push(() => { prev?.cleanup?.(); slot.cleanup = fn(); });
+    },
+  };
+  const component = (name) => Object.assign(() => {}, { displayName: name });
+  const tag = (type, props) => (typeof type === "function" && !type.displayName ? type(props || {}) : { type, props: props || {} });
+  const mod = { exports: {} };
+  vm.runInNewContext(
+    ts.transpileModule(readFileSync(path.join(__dirname, "../src/app/(resident)/incidents/new.tsx"), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText,
+    {
+      module: mod,
+      exports: mod.exports,
+      require: (id) => {
+        if (id === "react") return react;
+        if (id === "react/jsx-runtime") return { jsx: tag, jsxs: tag, Fragment: "Fragment" };
+        if (id === "expo-image-picker") return {};
+        if (id === "expo-router") return { router: { replace: () => {} }, useLocalSearchParams: () => ({}) };
+        if (id === "react-native") return { Linking: {}, ScrollView: component("ScrollView"), View: component("View") };
+        if (id === "heroui-native") {
+          return {
+            Button: Object.assign(component("Button"), { Label: component("Button.Label") }),
+            Card: Object.assign(component("Card"), { Body: component("Card.Body") }),
+            Chip: component("Chip"),
+            Label: component("Label"),
+            Spinner: component("Spinner"),
+            TextArea: component("TextArea"),
+            TextField: component("TextField"),
+            Typography: { Paragraph: component("Paragraph") },
+          };
+        }
+        if (id === "@/components/ui/resident-form") return { ResidentForm: component("ResidentForm") };
+        if (id === "@/components/ui/parcel-image") return { ParcelImage: component("ParcelImage") };
+        if (id === "@/components/ui/themed-safe-area-view") return { SafeAreaView: component("SafeAreaView") };
+        if (id === "@/components/icons/gravity-icon") return { GravityIcon: component("GravityIcon") };
+        if (id === "@/components/ui/resident-ui") return { ScreenHeader: component("ScreenHeader") };
+        if (id === "@/features/delivery-requests/api") return { deliveryRequestApi: { getProfile: async () => ({ registeredLockerId: "lkr-1" }) } };
+        if (id === "@/features/incidents/api") return { incidentApi: { create: async () => ({ id: "inc-1" }) } };
+        if (id === "@/features/returns/api") return { returnApi: { uploadImage: async () => "" } };
+        throw new Error(`Unexpected import ${id}`);
+      },
+    }
+  );
+  function render() { cursor = 0; tree = mod.exports.default(); while (effects.length) effects.shift()(); }
+  function collect(val, acc = []) {
+    if (Array.isArray(val)) val.forEach((c) => collect(c, acc));
+    else if (val && typeof val === "object") { acc.push(val); collect(val.props?.children, acc); }
+    return acc;
+  }
+  render();
+  t.after(() => { mounted = false; slots.forEach((s) => s?.cleanup?.()); });
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+
+  const allNodes = () => collect(tree);
+  const radioGroup = allNodes().find((n) => n.props?.accessibilityRole === "radiogroup");
+  assert.equal(radioGroup?.props?.accessibilityLabel, "Loại vấn đề bạn đang gặp");
+
+  const getChips = () => allNodes().filter((n) => n.type?.displayName === "Button" && n.props?.accessibilityRole === "radio");
+  let chips = getChips();
+  assert.equal(chips.length, 7);
+  const initialDefault = chips.find((c) => c.props.accessibilityLabel === "Không mở được ngăn");
+  assert.equal(initialDefault?.props.accessibilityState?.checked, true);
+  assert.equal(initialDefault?.props.accessibilityState?.selected, true);
+  assert.equal(chips.filter((c) => c.props.accessibilityState?.checked).length, 1);
+
+  chips.find((c) => c.props.accessibilityLabel === "Vấn đề khác").props.onPress();
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+
+  chips = getChips();
+  const afterOther = chips.find((c) => c.props.accessibilityLabel === "Vấn đề khác");
+  const afterDefault = chips.find((c) => c.props.accessibilityLabel === "Không mở được ngăn");
+  assert.equal(afterOther?.props.accessibilityState?.checked, true);
+  assert.equal(afterOther?.props.accessibilityState?.selected, true);
+  assert.equal(afterDefault?.props.accessibilityState?.checked, false);
+  assert.equal(afterDefault?.props.accessibilityState?.selected, false);
+  assert.equal(chips.filter((c) => c.props.accessibilityState?.checked || c.props.accessibilityState?.selected).length, 1);
+});

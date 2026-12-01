@@ -163,17 +163,27 @@ export default function NewIncidentScreen(): JSX.Element {
             <Typography.Paragraph className="text-sm font-medium">
               Chọn loại vấn đề bạn đang gặp
             </Typography.Paragraph>
-            <View className="flex-row flex-wrap gap-2">
-              {categories.map((item) => (
-                <Button
-                  key={item.category}
-                  size="sm"
-                  variant={selectedCategory === item.category ? "primary" : "secondary"}
-                  onPress={() => setSelectedCategory(item.category)}
-                >
-                  <Button.Label>{item.label}</Button.Label>
-                </Button>
-              ))}
+            <View
+              accessibilityLabel="Loại vấn đề bạn đang gặp"
+              accessibilityRole="radiogroup"
+              className="flex-row flex-wrap gap-2"
+            >
+              {categories.map((item) => {
+                const isSelected = selectedCategory === item.category;
+                return (
+                  <Button
+                    key={item.category}
+                    accessibilityLabel={item.label}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected, selected: isSelected }}
+                    size="sm"
+                    variant={isSelected ? "primary" : "secondary"}
+                    onPress={() => setSelectedCategory(item.category)}
+                  >
+                    <Button.Label>{item.label}</Button.Label>
+                  </Button>
+                );
+              })}
             </View>
             <Card>
               <Card.Body className="py-3">

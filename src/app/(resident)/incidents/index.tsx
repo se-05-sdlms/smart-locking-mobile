@@ -29,11 +29,18 @@ export default function IncidentListScreen(): JSX.Element {
 
   useEffect(() => {
     if (!hasEnRouteEta) return undefined;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setNowMs(Date.now());
+    });
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 15_000);
-    return () => clearInterval(timer);
-  }, [hasEnRouteEta]);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [hasEnRouteEta, feed.items]);
 
   return (
     <ResidentFeed

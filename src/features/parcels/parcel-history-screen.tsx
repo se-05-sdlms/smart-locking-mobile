@@ -8,7 +8,6 @@ import { ResidentFeed } from "@/components/ui/resident-feed";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useResidentFeed } from "@/features/navigation/use-resident-feed";
 import { parcelApi } from "@/features/parcels/api";
-import { resolveParcelImageUri } from "@/features/parcels/image-uri";
 import type { ParcelListItem } from "@/features/parcels/types";
 import { returnApi } from "@/features/returns/api";
 import type { ReturnRequestItem } from "@/features/returns/types";
@@ -142,7 +141,7 @@ function IncomingRow({ parcel }: { parcel: ParcelListItem }): JSX.Element {
       <View className="border-b border-separator">
         <View className="flex-row items-center gap-3 py-4">
           <ParcelImage
-            uri={resolveParcelImageUri(parcel.parcelImageUrl)}
+            uri={parcel.parcelImageUrl}
             recyclingKey={parcel.id}
             className="h-16 w-16 rounded-xl"
           />

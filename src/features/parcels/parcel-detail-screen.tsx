@@ -12,7 +12,6 @@ import { GravityIcon } from "@/components/icons/gravity-icon";
 import { IncidentAction, ScreenHeader } from "@/components/ui/resident-ui";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { parcelApi } from "@/features/parcels/api";
-import { resolveParcelImageUri } from "@/features/parcels/image-uri";
 import type { ParcelDetail, ParcelStatus, ParcelStatusHistory } from "@/features/parcels/types";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" });
@@ -121,7 +120,7 @@ export function ParcelDetailContent(): JSX.Element {
 
         {parcel.parcelImageUrl && !imageFailed ? (
           <ParcelImage
-            uri={resolveParcelImageUri(parcel.parcelImageUrl)}
+            uri={parcel.parcelImageUrl}
             className="h-40 w-full rounded-3xl bg-default"
             contentFit="cover"
             onError={() => setImageFailed(true)}

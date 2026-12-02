@@ -5,6 +5,7 @@ import { useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { GravityIcon } from "@/components/icons/gravity-icon";
+import { ENV } from "@/config/env";
 
 type Props = {
   uri?: string | null;
@@ -17,7 +18,11 @@ type Props = {
 };
 
 export function ParcelImage(props: Props): JSX.Element {
-  return <ImageContent key={`${props.recyclingKey ?? ""}:${props.uri ?? ""}`} {...props} />;
+  const uri =
+    props.uri && props.uri.startsWith("/") && !props.uri.startsWith("//")
+      ? new URL(ENV.API_URL).origin + props.uri
+      : (props.uri ?? null);
+  return <ImageContent key={`${props.recyclingKey ?? ""}:${uri ?? ""}`} {...props} uri={uri} />;
 }
 
 function ImageContent({

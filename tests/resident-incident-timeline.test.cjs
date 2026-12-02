@@ -5,15 +5,13 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function mountIncidentDetailScreen(detailOrGetter, options = {}) {
-  const getDetail = typeof detailOrGetter === "function" ? detailOrGetter : () => detailOrGetter;
+function mountScreen(relPath, buildImports, options = {}) {
   const slots = [];
   const effects = [];
   let cursor = 0;
   let tree = null;
   let queued = false;
   let mounted = true;
-  const intervals = [];
   const activeIntervals = new Set();
   let currentNowMs = options.nowMs ?? Date.now();
   const RealDate = Date;
@@ -62,6 +60,11 @@ function mountIncidentDetailScreen(detailOrGetter, options = {}) {
         },
       ];
     },
+    useRef(initial) {
+      const i = cursor++;
+      slots[i] ??= { current: initial };
+      return slots[i];
+    },
     useCallback(fn, deps) {
       const i = cursor++;
       if (!same(slots[i]?.deps, deps)) slots[i] = { deps, value: fn };
@@ -74,88 +77,73 @@ function mountIncidentDetailScreen(detailOrGetter, options = {}) {
   const tag = (type, props) =>
     typeof type === "function" && !type.displayName ? type(props || {}) : { type, props: props || {} };
 
-  const apiModule = { exports: {} };
-  vm.runInNewContext(
-    ts.transpileModule(readFileSync(path.join(__dirname, "../src/features/incidents/api.ts"), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText,
-    {
-      module: apiModule,
-      exports: apiModule.exports,
-      Date: ControlledDate,
-      Intl,
-      require: (id) => {
-        if (id === "@/lib/api-client") return { apiRequest: async () => getDetail(), pageItems: (x) => x };
-        throw new Error(`Unexpected api import ${id}`);
-      },
-    }
-  );
-
-  const imports = {
-    react,
-    "react/jsx-runtime": { jsx: tag, jsxs: tag, Fragment: "Fragment" },
-    "expo-router": {
-      useLocalSearchParams: () => ({ id: getDetail().id }),
-      useFocusEffect: (fn) => effect(fn, [fn]),
-    },
-    "heroui-native": {
-      Button: Object.assign(component("Button"), { Label: component("Button.Label") }),
-      Card: Object.assign(component("Card"), { Body: component("Card.Body") }),
-      Skeleton: component("Skeleton"),
-      Typography: { Heading: component("Heading"), Paragraph: component("Paragraph") },
-    },
-    "react-native": {
-      RefreshControl: component("RefreshControl"),
-      ScrollView: component("ScrollView"),
-      View: component("View"),
-    },
-    "@/components/ui/themed-safe-area-view": { SafeAreaView: component("SafeAreaView") },
-    "@/components/icons/gravity-icon": { GravityIcon: component("GravityIcon") },
-    "@/components/ui/parcel-image": { ParcelImage: component("ParcelImage") },
-    "@/components/ui/resident-ui": { ScreenHeader: component("ScreenHeader") },
-    "@/components/ui/status-badge": { StatusBadge: component("StatusBadge") },
-    "@/features/support/locker-support-card": { LockerSupportCard: component("LockerSupportCard") },
-    "@/features/notifications/data-sync": { useMobileDataRevision: () => 0 },
-    "@/features/incidents/api": apiModule.exports,
-  };
-
-  const screenMod = { exports: {} };
-  vm.runInNewContext(
-    ts.transpileModule(
-      readFileSync(path.join(__dirname, "../src/app/(resident)/incidents/[id].tsx"), "utf8"),
-      {
+  const compileTs = (file, extraCtx = {}) => {
+    const mod = { exports: {} };
+    vm.runInNewContext(
+      ts.transpileModule(readFileSync(path.join(__dirname, file), "utf8"), {
         compilerOptions: {
           module: ts.ModuleKind.CommonJS,
           target: ts.ScriptTarget.ES2022,
           jsx: ts.JsxEmit.ReactJSX,
         },
+      }).outputText,
+      { module: mod, exports: mod.exports, Error, Date: ControlledDate, Intl, ...extraCtx }
+    );
+    return mod.exports;
+  };
+
+  const apiModule = compileTs("../src/features/incidents/api.ts", {
+    require: (id) => {
+      if (id === "@/lib/api-client") {
+        return {
+          apiRequest: async () => (options.apiResult ? options.apiResult() : {}),
+          pageItems: (x) => x.items ?? x,
+        };
       }
-    ).outputText,
-    {
-      module: screenMod,
-      exports: screenMod.exports,
-      Error,
-      Date: ControlledDate,
-      Intl,
-      require: (name) => {
-        if (name in imports) return imports[name];
-        throw new Error(`Unexpected import ${name}`);
-      },
-      setInterval: (fn, ms) => {
-        const handle = { fn, ms };
-        intervals.push(handle);
-        activeIntervals.add(handle);
-        return handle;
-      },
-      clearInterval: (handle) => {
-        activeIntervals.delete(handle);
-      },
-    }
-  );
+      throw new Error(`Unexpected api import ${id}`);
+    },
+  });
+
+  const baseImports = {
+    react,
+    "react/jsx-runtime": { jsx: tag, jsxs: tag, Fragment: "Fragment" },
+    "heroui-native": {
+      Button: Object.assign(component("Button"), { Label: component("Button.Label") }),
+      Card: Object.assign(component("Card"), { Body: component("Card.Body") }),
+      Chip: component("Chip"),
+      Label: component("Label"),
+      PressableFeedback: component("PressableFeedback"),
+      Skeleton: component("Skeleton"),
+      Spinner: component("Spinner"),
+      TextArea: component("TextArea"),
+      TextField: component("TextField"),
+      Typography: { Heading: component("Heading"), Paragraph: component("Paragraph") },
+    },
+    "@/components/icons/gravity-icon": { GravityIcon: component("GravityIcon") },
+    "@/components/ui/parcel-image": { ParcelImage: component("ParcelImage") },
+    "@/components/ui/resident-ui": { ScreenHeader: component("ScreenHeader") },
+    "@/components/ui/status-badge": { StatusBadge: component("StatusBadge") },
+    "@/components/ui/themed-safe-area-view": { SafeAreaView: component("SafeAreaView") },
+    "@/features/incidents/api": apiModule,
+    ...buildImports({ component, effect, apiModule }),
+  };
+
+  const screenExports = compileTs(relPath, {
+    require: (name) => {
+      if (name in baseImports) return baseImports[name];
+      throw new Error(`Unexpected import ${name}`);
+    },
+    setInterval: (fn, ms) => {
+      const handle = { fn, ms };
+      activeIntervals.add(handle);
+      return handle;
+    },
+    clearInterval: (handle) => activeIntervals.delete(handle),
+  });
 
   function render() {
     cursor = 0;
-    tree = screenMod.exports.default();
+    tree = screenExports.default();
     while (effects.length) effects.shift()();
   }
   const nodes = (val, acc = []) => {
@@ -180,6 +168,7 @@ function mountIncidentDetailScreen(detailOrGetter, options = {}) {
 
   render();
   return {
+    nodes: () => nodes(tree),
     text: () => text(tree),
     progressText: () => {
       const section = nodes(tree).find(
@@ -187,194 +176,15 @@ function mountIncidentDetailScreen(detailOrGetter, options = {}) {
       );
       return text(section);
     },
-    intervals,
-    activeIntervals,
-    advanceAndTick(ms) {
-      currentNowMs += ms;
-      for (const handle of [...activeIntervals]) {
-        handle.fn();
-      }
-    },
-    async triggerRefresh() {
-      const rc = nodes(tree).find((n) => n.type?.displayName === "RefreshControl");
-      if (rc?.props?.onRefresh) {
-        await rc.props.onRefresh();
-      }
-    },
-    async flush() {
-      for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
-    },
-    unmount() {
-      mounted = false;
-      slots.forEach((s) => s?.cleanup?.());
-    },
-  };
-}
-
-function mountIncidentListScreen(items, options = {}) {
-  const slots = [];
-  const effects = [];
-  let cursor = 0;
-  let tree = null;
-  let queued = false;
-  let mounted = true;
-  const activeIntervals = new Set();
-  let currentNowMs = options.nowMs ?? Date.now();
-  const RealDate = Date;
-  class ControlledDate extends RealDate {
-    constructor(...args) {
-      if (args.length === 0) super(currentNowMs);
-      else super(...args);
-    }
-    static now() {
-      return currentNowMs;
-    }
-  }
-
-  const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
-  const schedule = () => {
-    if (!mounted || queued) return;
-    queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      if (mounted) render();
-    });
-  };
-  const effect = (fn, deps) => {
-    const i = cursor++;
-    if (same(slots[i]?.deps, deps)) return;
-    const prev = slots[i];
-    const slot = { deps };
-    slots[i] = slot;
-    effects.push(() => {
-      prev?.cleanup?.();
-      slot.cleanup = fn();
-    });
-  };
-  const react = {
-    useState(initial) {
-      const i = cursor++;
-      slots[i] ??= { value: typeof initial === "function" ? initial() : initial };
-      return [
-        slots[i].value,
-        (next) => {
-          const val = typeof next === "function" ? next(slots[i].value) : next;
-          if (!Object.is(val, slots[i].value)) {
-            slots[i].value = val;
-            schedule();
-          }
-        },
-      ];
-    },
-    useCallback(fn, deps) {
-      const i = cursor++;
-      if (!same(slots[i]?.deps, deps)) slots[i] = { deps, value: fn };
-      return slots[i].value;
-    },
-    useEffect: effect,
-  };
-
-  const component = (name) => Object.assign(() => {}, { displayName: name });
-  const tag = (type, props) =>
-    typeof type === "function" && !type.displayName ? type(props || {}) : { type, props: props || {} };
-
-  const apiModule = { exports: {} };
-  vm.runInNewContext(
-    ts.transpileModule(readFileSync(path.join(__dirname, "../src/features/incidents/api.ts"), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText,
-    {
-      module: apiModule,
-      exports: apiModule.exports,
-      Date: ControlledDate,
-      Intl,
-      require: (id) => {
-        if (id === "@/lib/api-client") return { apiRequest: async () => ({ items }), pageItems: (x) => x.items ?? x };
-        throw new Error(`Unexpected api import ${id}`);
-      },
-    }
-  );
-
-  const imports = {
-    react,
-    "react/jsx-runtime": { jsx: tag, jsxs: tag, Fragment: "Fragment" },
-    "expo-router": { router: { push: () => {} } },
-    "heroui-native": {
-      Button: Object.assign(component("Button"), { Label: component("Button.Label") }),
-      PressableFeedback: component("PressableFeedback"),
-      Typography: { Heading: component("Heading"), Paragraph: component("Paragraph") },
-    },
-    "react-native": { View: component("View") },
-    "@/components/icons/gravity-icon": { GravityIcon: component("GravityIcon") },
-    "@/components/ui/resident-ui": { ScreenHeader: component("ScreenHeader") },
-    "@/components/ui/resident-feed": {
-      ResidentFeed: ({ items: feedItems, renderItem }) => ({
-        type: "ResidentFeed",
-        props: { children: feedItems.map((item) => renderItem({ item })) },
-      }),
-    },
-    "@/components/ui/status-badge": { StatusBadge: component("StatusBadge") },
-    "@/features/navigation/use-resident-feed": {
-      useResidentFeed: () => ({ items, refresh: () => {}, loadMore: () => {}, retryMore: () => {} }),
-    },
-    "@/features/incidents/api": apiModule.exports,
-  };
-
-  const listMod = { exports: {} };
-  vm.runInNewContext(
-    ts.transpileModule(
-      readFileSync(path.join(__dirname, "../src/app/(resident)/incidents/index.tsx"), "utf8"),
-      {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-          jsx: ts.JsxEmit.ReactJSX,
-        },
-      }
-    ).outputText,
-    {
-      module: listMod,
-      exports: listMod.exports,
-      Error,
-      Date: ControlledDate,
-      Intl,
-      require: (name) => {
-        if (name in imports) return imports[name];
-        throw new Error(`Unexpected import ${name}`);
-      },
-      setInterval: (fn, ms) => {
-        const handle = { fn, ms };
-        activeIntervals.add(handle);
-        return handle;
-      },
-      clearInterval: (handle) => {
-        activeIntervals.delete(handle);
-      },
-    }
-  );
-
-  function render() {
-    cursor = 0;
-    tree = listMod.exports.default();
-    while (effects.length) effects.shift()();
-  }
-  const text = (val) =>
-    typeof val === "string" || typeof val === "number"
-      ? String(val)
-      : Array.isArray(val)
-        ? val.map(text).join(" ")
-        : val
-          ? [text(val.props?.label), text(val.props?.children)].filter(Boolean).join(" ")
-          : "";
-
-  render();
-  return {
-    text: () => text(tree),
     activeIntervals,
     advanceAndTick(ms) {
       currentNowMs += ms;
       for (const handle of [...activeIntervals]) handle.fn();
     },
+    async triggerRefresh() {
+      const rc = nodes(tree).find((n) => n.type?.displayName === "RefreshControl");
+      if (rc?.props?.onRefresh) await rc.props.onRefresh();
+    },
     async flush() {
       for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
     },
@@ -384,6 +194,63 @@ function mountIncidentListScreen(items, options = {}) {
     },
   };
 }
+
+function mountIncidentDetailScreen(detailOrGetter, options = {}) {
+  const getDetail = typeof detailOrGetter === "function" ? detailOrGetter : () => detailOrGetter;
+  return mountScreen(
+    "../src/app/(resident)/incidents/[id].tsx",
+    ({ component, effect }) => ({
+      "expo-router": {
+        useLocalSearchParams: () => ({ id: getDetail().id }),
+        useFocusEffect: (fn) => effect(fn, [fn]),
+      },
+      "react-native": {
+        RefreshControl: component("RefreshControl"),
+        ScrollView: component("ScrollView"),
+        View: component("View"),
+      },
+      "@/features/support/locker-support-card": { LockerSupportCard: component("LockerSupportCard") },
+      "@/features/notifications/data-sync": { useMobileDataRevision: () => 0 },
+    }),
+    { ...options, apiResult: getDetail }
+  );
+}
+
+function mountIncidentListScreen(items, options = {}) {
+  return mountScreen(
+    "../src/app/(resident)/incidents/index.tsx",
+    ({ component }) => ({
+      "expo-router": { router: { push: () => {} } },
+      "react-native": { View: component("View") },
+      "@/components/ui/resident-feed": {
+        ResidentFeed: ({ items: feedItems, renderItem }) => ({
+          type: "ResidentFeed",
+          props: { children: feedItems.map((item) => renderItem({ item })) },
+        }),
+      },
+      "@/features/navigation/use-resident-feed": {
+        useResidentFeed: () => ({ items, refresh: () => {}, loadMore: () => {}, retryMore: () => {} }),
+      },
+    }),
+    { ...options, apiResult: () => ({ items }) }
+  );
+}
+
+const makeDispatch = (overrides = {}) => ({
+  id: "disp-1",
+  status: 0,
+  operatorUserId: null,
+  operatorName: null,
+  estimatedMinutes: null,
+  estimatedArrivalAt: null,
+  departedAt: null,
+  arrivedAt: null,
+  affectedIncidentCount: 0,
+  ...overrides,
+});
+
+const formatHm = (iso) =>
+  new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
 const baseDetail = (overrides = {}) => ({
   id: "inc-1",
@@ -440,17 +307,7 @@ test("queued site visit never claims operator already departed", async (t) => {
     baseDetail({
       workflowStage: 3,
       requiresSiteVisit: true,
-      activeDispatch: {
-        id: "disp-1",
-        status: 0,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch(),
     })
   );
   t.after(() => h.unmount());
@@ -465,17 +322,7 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
     baseDetail({
       workflowStage: 4,
       requiresSiteVisit: true,
-      activeDispatch: {
-        id: "disp-1",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 15,
-        estimatedArrivalAt: "2026-11-28T09:30:00Z",
-        departedAt: "2026-11-28T09:15:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:30:00Z", departedAt: "2026-11-28T09:15:00Z" }),
       actions: [
         { id: "a1", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:15:00Z" },
       ],
@@ -489,17 +336,7 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
     baseDetail({
       workflowStage: 4,
       requiresSiteVisit: true,
-      activeDispatch: {
-        id: "disp-1",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: "2026-11-28T09:15:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 1, departedAt: "2026-11-28T09:15:00Z" }),
     })
   );
   t.after(() => enRouteNoEta.unmount());
@@ -511,17 +348,7 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
     baseDetail({
       workflowStage: 5,
       requiresSiteVisit: true,
-      activeDispatch: {
-        id: "disp-1",
-        status: 2,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: "2026-11-28T09:25:00Z",
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 2, arrivedAt: "2026-11-28T09:25:00Z" }),
       actions: [
         { id: "a2", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:25:00Z" },
       ],
@@ -564,17 +391,7 @@ test("queued onsite ticket preserves acknowledged step only when acknowledged, n
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T09:02:00Z",
       assignedOperatorName: "Nguyễn Văn Hùng",
-      activeDispatch: {
-        id: "disp-1",
-        status: 0,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch(),
       actions: [],
     })
   );
@@ -594,17 +411,7 @@ test("queued onsite ticket preserves acknowledged step only when acknowledged, n
       requiresSiteVisit: true,
       acknowledgedAt: null,
       assignedOperatorName: "Nguyễn Văn Hùng",
-      activeDispatch: {
-        id: "disp-1",
-        status: 0,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch(),
       actions: [],
     })
   );
@@ -621,17 +428,7 @@ test("detail screen computes live remaining ETA minutes, updates over time, show
     status: 1,
     workflowStage: 4,
     requiresSiteVisit: true,
-    activeDispatch: {
-      id: "disp-1",
-      status: 1,
-      operatorUserId: "op-1",
-      operatorName: "Hùng",
-      estimatedMinutes: 15,
-      estimatedArrivalAt: "2026-11-28T09:15:00Z",
-      departedAt: "2026-11-28T09:00:00Z",
-      arrivedAt: null,
-      affectedIncidentCount: 1,
-    },
+    activeDispatch: makeDispatch({ status: 1, operatorUserId: "op-1", operatorName: "Hùng", estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z", affectedIncidentCount: 1 }),
     actions: [
       { id: "a1", actionByUserId: "op-1", actionByName: "Nhân viên vận hành", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:00:00Z" },
     ],
@@ -645,7 +442,7 @@ test("detail screen computes live remaining ETA minutes, updates over time, show
   await h.flush();
 
   assert.ok(h.text().includes("còn khoảng 10 phút"));
-  assert.equal(h.activeIntervals.size, 2);
+  assert.equal(h.activeIntervals.size, 1);
 
   // Advance 5 minutes via open-screen timer tick -> ~5 minutes remaining
   h.advanceAndTick(5 * 60_000);
@@ -662,17 +459,7 @@ test("detail screen computes live remaining ETA minutes, updates over time, show
     status: 1,
     workflowStage: 5,
     requiresSiteVisit: true,
-    activeDispatch: {
-      id: "disp-1",
-      status: 2,
-      operatorUserId: "op-1",
-      operatorName: "Hùng",
-      estimatedMinutes: 15,
-      estimatedArrivalAt: "2026-11-28T09:15:00Z",
-      departedAt: "2026-11-28T09:00:00Z",
-      arrivedAt: "2026-11-28T09:16:00Z",
-      affectedIncidentCount: 1,
-    },
+    activeDispatch: makeDispatch({ status: 2, operatorUserId: "op-1", operatorName: "Hùng", estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z", arrivedAt: "2026-11-28T09:16:00Z", affectedIncidentCount: 1 }),
     actions: [
       { id: "a2", actionByUserId: "op-1", actionByName: "Nhân viên vận hành", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:16:00Z" },
     ],
@@ -698,17 +485,7 @@ test("incident list screen synchronizes live ETA countdown copy and no-ETA wordi
       title: "Tủ lỗi nguồn",
       lockerCode: "LK-01",
       createdAt: "2026-11-28T09:00:00Z",
-      activeDispatch: {
-        id: "disp-1",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 15,
-        estimatedArrivalAt: "2026-11-28T09:15:00Z",
-        departedAt: "2026-11-28T09:00:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
     },
     {
       id: "inc-noeta",
@@ -720,17 +497,7 @@ test("incident list screen synchronizes live ETA countdown copy and no-ETA wordi
       title: "Ngăn C02 kẹt",
       lockerCode: "LK-02",
       createdAt: "2026-11-28T09:00:00Z",
-      activeDispatch: {
-        id: "disp-2",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: "2026-11-28T09:00:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-2", status: 1, departedAt: "2026-11-28T09:00:00Z" }),
     },
   ];
 
@@ -759,17 +526,7 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: null,
       actions: [],
-      activeDispatch: {
-        id: "disp-1",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 15,
-        estimatedArrivalAt: "2026-11-28T09:15:00Z",
-        departedAt: "2026-11-28T09:00:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
     }),
     { nowMs: Date.parse("2026-11-28T09:05:00Z") }
   );
@@ -790,17 +547,7 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: null,
       actions: [],
-      activeDispatch: {
-        id: "disp-1",
-        status: 2,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: "2026-11-28T09:00:00Z",
-        arrivedAt: "2026-11-28T09:10:00Z",
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 2, departedAt: "2026-11-28T09:00:00Z", arrivedAt: "2026-11-28T09:10:00Z" }),
     })
   );
   t.after(() => staleStage5Open.unmount());
@@ -818,17 +565,7 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T09:02:00Z",
       actions: [],
-      activeDispatch: {
-        id: "disp-1",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 15,
-        estimatedArrivalAt: "2026-11-28T09:15:00Z",
-        departedAt: "2026-11-28T09:00:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
     }),
     { nowMs: Date.parse("2026-11-28T09:05:00Z") }
   );
@@ -857,17 +594,7 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
       workflowStage: 3,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T08:58:00Z",
-      activeDispatch: {
-        id: "disp-2",
-        status: 0,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-2" }),
       actions: priorActions,
     })
   );
@@ -892,17 +619,7 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
       workflowStage: 4,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T08:58:00Z",
-      activeDispatch: {
-        id: "disp-2",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 20,
-        estimatedArrivalAt: "2026-11-28T10:20:00Z",
-        departedAt: "2026-11-28T10:00:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-2", status: 1, estimatedMinutes: 20, estimatedArrivalAt: "2026-11-28T10:20:00Z", departedAt: "2026-11-28T10:00:00Z" }),
       actions: [
         ...priorActions,
         { id: "a6", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến 2", createdAt: "2026-11-28T10:00:00Z" },
@@ -923,17 +640,7 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
       workflowStage: 5,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T08:58:00Z",
-      activeDispatch: {
-        id: "disp-2",
-        status: 2,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: 20,
-        estimatedArrivalAt: "2026-11-28T10:20:00Z",
-        departedAt: "2026-11-28T10:00:00Z",
-        arrivedAt: "2026-11-28T10:15:00Z",
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-2", status: 2, estimatedMinutes: 20, estimatedArrivalAt: "2026-11-28T10:20:00Z", departedAt: "2026-11-28T10:00:00Z", arrivedAt: "2026-11-28T10:15:00Z" }),
       actions: [
         ...priorActions,
         { id: "a6", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến 2", createdAt: "2026-11-28T10:00:00Z" },
@@ -949,12 +656,6 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
 });
 
 test("post-maintenance queue and direct OnSite merge never leak prior trip milestones in progress steps", async (t) => {
-  const formatHm = (iso) =>
-    new Date(iso).toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
   const priorDepartIso = "2026-11-28T09:37:00Z";
   const priorArriveIso = "2026-11-28T09:42:00Z";
   const newArriveIso = "2026-11-28T11:10:00Z";
@@ -1001,17 +702,7 @@ test("post-maintenance queue and direct OnSite merge never leak prior trip miles
       workflowStage: 5,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T09:30:00Z",
-      activeDispatch: {
-        id: "disp-new-onsite",
-        status: 2,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: newArriveIso,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-new-onsite", status: 2, arrivedAt: newArriveIso }),
       actions: postMaintActions,
     })
   );
@@ -1028,12 +719,6 @@ test("post-maintenance queue and direct OnSite merge never leak prior trip miles
 });
 
 test("resolved ticket after post-maintenance direct OnSite shows only 18:10 arrival in progress and preserves full history", async (t) => {
-  const formatHm = (iso) =>
-    new Date(iso).toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
   const priorDepartIso = "2026-11-28T09:37:00Z";
   const priorArriveIso = "2026-11-28T09:42:00Z";
   const maintCreatedIso = "2026-11-28T09:45:00Z";
@@ -1117,17 +802,7 @@ test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in 
       requiresSiteVisit: true,
       createdAt: createdIso,
       acknowledgedAt: ackIso,
-      activeDispatch: {
-        id: "disp-49e",
-        status: 0,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: null,
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-49e" }),
       actions: [
         { id: "c1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: createdIso },
         { id: "c2", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Nhân viên vận hành đã tiếp nhận và đang kiểm tra sự cố.", createdAt: ackIso },
@@ -1224,17 +899,7 @@ test("submitted open ticket and en-route without ETA render required status/next
       workflowStage: 4,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-30T17:32:00Z",
-      activeDispatch: {
-        id: "disp-noeta",
-        status: 1,
-        operatorUserId: null,
-        operatorName: null,
-        estimatedMinutes: null,
-        estimatedArrivalAt: null,
-        departedAt: "2026-11-30T17:35:00Z",
-        arrivedAt: null,
-        affectedIncidentCount: 0,
-      },
+      activeDispatch: makeDispatch({ id: "disp-noeta", status: 1, departedAt: "2026-11-30T17:35:00Z" }),
       actions: [],
     })
   );
@@ -1247,95 +912,22 @@ test("submitted open ticket and en-route without ETA render required status/next
 });
 
 test("resident new incident chips expose radio semantics and exclusive checked/selected state", async (t) => {
-  const slots = [];
-  const effects = [];
-  let cursor = 0;
-  let tree = null;
-  let queued = false;
-  let mounted = true;
-  const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
-  const schedule = () => {
-    if (!mounted || queued) return;
-    queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      if (mounted) render();
-    });
-  };
-  const react = {
-    useState(initial) {
-      const i = cursor++;
-      slots[i] ??= { value: typeof initial === "function" ? initial() : initial };
-      return [slots[i].value, (next) => {
-        const val = typeof next === "function" ? next(slots[i].value) : next;
-        if (!Object.is(val, slots[i].value)) { slots[i].value = val; schedule(); }
-      }];
-    },
-    useRef(initial) { const i = cursor++; slots[i] ??= { current: initial }; return slots[i]; },
-    useEffect(fn, deps) {
-      const i = cursor++;
-      if (same(slots[i]?.deps, deps)) return;
-      const prev = slots[i];
-      const slot = { deps };
-      slots[i] = slot;
-      effects.push(() => { prev?.cleanup?.(); slot.cleanup = fn(); });
-    },
-  };
-  const component = (name) => Object.assign(() => {}, { displayName: name });
-  const tag = (type, props) => (typeof type === "function" && !type.displayName ? type(props || {}) : { type, props: props || {} });
-  const mod = { exports: {} };
-  vm.runInNewContext(
-    ts.transpileModule(readFileSync(path.join(__dirname, "../src/app/(resident)/incidents/new.tsx"), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-    }).outputText,
-    {
-      module: mod,
-      exports: mod.exports,
-      require: (id) => {
-        if (id === "react") return react;
-        if (id === "react/jsx-runtime") return { jsx: tag, jsxs: tag, Fragment: "Fragment" };
-        if (id === "expo-image-picker") return {};
-        if (id === "expo-router") return { router: { replace: () => {} }, useLocalSearchParams: () => ({}) };
-        if (id === "react-native") return { Linking: {}, ScrollView: component("ScrollView"), View: component("View") };
-        if (id === "heroui-native") {
-          return {
-            Button: Object.assign(component("Button"), { Label: component("Button.Label") }),
-            Card: Object.assign(component("Card"), { Body: component("Card.Body") }),
-            Chip: component("Chip"),
-            Label: component("Label"),
-            Spinner: component("Spinner"),
-            TextArea: component("TextArea"),
-            TextField: component("TextField"),
-            Typography: { Paragraph: component("Paragraph") },
-          };
-        }
-        if (id === "@/components/ui/resident-form") return { ResidentForm: component("ResidentForm") };
-        if (id === "@/components/ui/parcel-image") return { ParcelImage: component("ParcelImage") };
-        if (id === "@/components/ui/themed-safe-area-view") return { SafeAreaView: component("SafeAreaView") };
-        if (id === "@/components/icons/gravity-icon") return { GravityIcon: component("GravityIcon") };
-        if (id === "@/components/ui/resident-ui") return { ScreenHeader: component("ScreenHeader") };
-        if (id === "@/features/delivery-requests/api") return { deliveryRequestApi: { getProfile: async () => ({ registeredLockerId: "lkr-1" }) } };
-        if (id === "@/features/incidents/api") return { incidentApi: { create: async () => ({ id: "inc-1" }) } };
-        if (id === "@/features/returns/api") return { returnApi: { uploadImage: async () => "" } };
-        throw new Error(`Unexpected import ${id}`);
-      },
-    }
-  );
-  function render() { cursor = 0; tree = mod.exports.default(); while (effects.length) effects.shift()(); }
-  function collect(val, acc = []) {
-    if (Array.isArray(val)) val.forEach((c) => collect(c, acc));
-    else if (val && typeof val === "object") { acc.push(val); collect(val.props?.children, acc); }
-    return acc;
-  }
-  render();
-  t.after(() => { mounted = false; slots.forEach((s) => s?.cleanup?.()); });
-  for (let i = 0; i < 6; i++) await Promise.resolve();
+  const h = mountScreen("../src/app/(resident)/incidents/new.tsx", ({ component }) => ({
+    "expo-image-picker": {},
+    "expo-router": { router: { replace: () => {} }, useLocalSearchParams: () => ({}) },
+    "react-native": { Linking: {}, ScrollView: component("ScrollView"), View: component("View") },
+    "@/components/ui/resident-form": { ResidentForm: component("ResidentForm") },
+    "@/features/delivery-requests/api": { deliveryRequestApi: { getProfile: async () => ({ registeredLockerId: "lkr-1" }) } },
+    "@/features/incidents/api": { incidentApi: { create: async () => ({ id: "inc-1" }) } },
+    "@/features/returns/api": { returnApi: { uploadImage: async () => "" } },
+  }));
+  t.after(() => h.unmount());
+  await h.flush();
 
-  const allNodes = () => collect(tree);
-  const radioGroup = allNodes().find((n) => n.props?.accessibilityRole === "radiogroup");
+  const radioGroup = h.nodes().find((n) => n.props?.accessibilityRole === "radiogroup");
   assert.equal(radioGroup?.props?.accessibilityLabel, "Loại vấn đề bạn đang gặp");
 
-  const getChips = () => allNodes().filter((n) => n.type?.displayName === "Button" && n.props?.accessibilityRole === "radio");
+  const getChips = () => h.nodes().filter((n) => n.type?.displayName === "Button" && n.props?.accessibilityRole === "radio");
   let chips = getChips();
   assert.equal(chips.length, 7);
   const initialDefault = chips.find((c) => c.props.accessibilityLabel === "Không mở được ngăn");
@@ -1344,7 +936,7 @@ test("resident new incident chips expose radio semantics and exclusive checked/s
   assert.equal(chips.filter((c) => c.props.accessibilityState?.checked).length, 1);
 
   chips.find((c) => c.props.accessibilityLabel === "Vấn đề khác").props.onPress();
-  for (let i = 0; i < 6; i++) await Promise.resolve();
+  await h.flush();
 
   chips = getChips();
   const afterOther = chips.find((c) => c.props.accessibilityLabel === "Vấn đề khác");

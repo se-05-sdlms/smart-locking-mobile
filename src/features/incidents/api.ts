@@ -86,16 +86,10 @@ export const INCIDENT_CATEGORY_LABEL: Record<string, string> = {
   Payment: "Thanh toán",
 };
 
-export type EtaCountdownInfo = {
-  etaClock: string;
-  remainingLabel: string;
-  isOverdue: boolean;
-};
-
 export function formatEtaCountdown(
   estimatedArrivalAt?: string | null,
   nowMs: number = Date.now()
-): EtaCountdownInfo | null {
+): string | null {
   if (!estimatedArrivalAt) return null;
   const targetMs = Date.parse(estimatedArrivalAt);
   if (Number.isNaN(targetMs)) return null;
@@ -103,19 +97,9 @@ export function formatEtaCountdown(
     timeStyle: "short",
   }).format(new Date(targetMs));
   const diffMs = targetMs - nowMs;
-  if (diffMs <= 0) {
-    return {
-      etaClock,
-      remainingLabel: "Đã quá giờ dự kiến",
-      isOverdue: true,
-    };
-  }
-  const remainingMinutes = Math.ceil(diffMs / 60_000);
-  return {
-    etaClock,
-    remainingLabel: `còn khoảng ${remainingMinutes} phút`,
-    isOverdue: false,
-  };
+  return `Dự kiến đến lúc ${etaClock} (${
+    diffMs <= 0 ? "Đã quá giờ dự kiến" : `còn khoảng ${Math.ceil(diffMs / 60_000)} phút`
+  })`;
 }
 
 export const incidentApi = {

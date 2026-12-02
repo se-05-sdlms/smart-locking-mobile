@@ -15,22 +15,20 @@ import {
   type IncidentItem,
 } from "@/features/incidents/api";
 
+const isEnRoute = (item: IncidentItem) =>
+  item.status === 1 &&
+  item.activeDispatch?.status === 1 &&
+  (item.workflowStage === undefined || item.workflowStage === 4);
+
 export default function IncidentListScreen(): JSX.Element {
   const feed = useResidentFeed(incidentApi.getPage);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hasEnRouteEta = feed.items.some(
-    (item) =>
-      item.status !== 0 &&
-      item.status !== 2 &&
-      item.status !== 3 &&
-      item.activeDispatch?.status === 1 &&
-      (item.workflowStage === undefined || item.workflowStage === 4) &&
-      Boolean(item.activeDispatch?.estimatedArrivalAt)
+    (item) => isEnRoute(item) && Boolean(item.activeDispatch?.estimatedArrivalAt)
   );
 
   useEffect(() => {
     if (!hasEnRouteEta) return undefined;
-    setNowMs(Date.now());
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 15_000);
@@ -63,19 +61,12 @@ export default function IncidentListScreen(): JSX.Element {
 
 function IncidentRow({ item, nowMs }: { item: IncidentItem; nowMs: number }): JSX.Element {
   const status = incidentDisplay(item);
-  const isEnRoute =
-    item.status !== 0 &&
-    item.status !== 2 &&
-    item.status !== 3 &&
-    item.activeDispatch?.status === 1 &&
-    (item.workflowStage === undefined || item.workflowStage === 4);
-  const etaInfo = isEnRoute
+  const enRoute = isEnRoute(item);
+  const etaInfo = enRoute
     ? formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs)
     : null;
-  const etaText = isEnRoute
-    ? etaInfo
-      ? ` · Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
-      : " · Đang đến, chưa có giờ dự kiến"
+  const etaText = enRoute
+    ? ` · ${etaInfo ?? "Đang đến, chưa có giờ dự kiến"}`
     : "";
 
   return (

@@ -60,38 +60,20 @@ export default function IncidentDetailScreen(): JSX.Element {
   }, [id]);
 
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(() => load());
   }, [load, revision]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
       if (item?.status === 2) return undefined;
-      const timer = setInterval(() => {
-        void load();
-      }, 15_000);
-      return () => clearInterval(timer);
-    }, [load, item?.status])
-  );
-
-  const hasActiveCountdown =
-    item !== null &&
-    item.status !== 0 &&
-    item.status !== 2 &&
-    item.status !== 3 &&
-    item.workflowStage === 4 &&
-    item.activeDispatch?.status === 1 &&
-    Boolean(item.activeDispatch?.estimatedArrivalAt);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!hasActiveCountdown) return undefined;
       setNowMs(Date.now());
       const timer = setInterval(() => {
+        void load();
         setNowMs(Date.now());
       }, 15_000);
       return () => clearInterval(timer);
-    }, [hasActiveCountdown])
+    }, [load, item?.status])
   );
 
   const onRefresh = async () => {
@@ -100,8 +82,9 @@ export default function IncidentDetailScreen(): JSX.Element {
     setRefreshing(false);
   };
 
-  const summary = item ? buildStatusSummary(item, nowMs) : null;
-  const steps = item ? buildProgressSteps(item, nowMs) : [];
+  const derived = item ? deriveIncidentState(item) : null;
+  const summary = item && derived ? buildStatusSummary(item, derived, nowMs) : null;
+  const steps = item && derived ? buildProgressSteps(item, derived, nowMs) : [];
   const actions: IncidentActionItem[] = item?.actions
     ? [...item.actions].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     : [];
@@ -204,11 +187,7 @@ export default function IncidentDetailScreen(): JSX.Element {
                           {action.actionByName === "Hệ thống"
                             ? "Hệ thống"
                             : "Bộ phận vận hành"}{" "}
-                          ·{" "}
-                          {new Intl.DateTimeFormat("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          }).format(new Date(action.createdAt))}
+                          · {formatDateTimeLabel(action.createdAt) ?? ""}
                         </Typography.Paragraph>
                         {action.notes ? (
                           <Typography.Paragraph className="text-sm">
@@ -266,30 +245,34 @@ type StatusSummary = {
   tone: "warning" | "success" | "danger" | "default";
 };
 
-function hasAcknowledgementEvidence(item: IncidentDetail, siteWorkflow: boolean): {
+const SITE_ACTIONS = new Set([
+  "SiteVisitRequested",
+  "SiteVisitAutoQueued",
+  "DispatchAssigned",
+  "OperatorEnRoute",
+  "OperatorOnSite",
+  "DispatchSyncedEnRoute",
+  "DispatchSyncedOnSite",
+]);
+
+type DerivedIncidentState = {
+  stage: number;
+  resolved: boolean;
+  escalated: boolean;
+  actions: IncidentActionItem[];
+  siteWorkflow: boolean;
   isAcknowledged: boolean;
   ackIso: string | null;
-} {
-  const stage =
-    item.workflowStage ??
-    (item.status === 2 ? 8 : item.status === 3 ? 7 : item.status === 1 ? 1 : 0);
-  const resolved = item.status === 2 || stage === 8;
-  const escalated = item.status === 3 || stage === 7;
-  const ackActionIso =
-    (item.actions ?? []).find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)
-      ?.createdAt ?? null;
-  const ackIso = item.acknowledgedAt ?? ackActionIso;
-  const isAcknowledged =
-    Boolean(item.acknowledgedAt) ||
-    Boolean(ackActionIso) ||
-    item.status === 1 ||
-    resolved ||
-    escalated ||
-    (!siteWorkflow && (stage === 1 || stage === 2));
-  return { isAcknowledged, ackIso };
-}
+};
 
-function buildStatusSummary(item: IncidentDetail, nowMs: number): StatusSummary {
+type ProgressStep = {
+  title: string;
+  detail: string;
+  done: boolean;
+  current: boolean;
+};
+
+function deriveIncidentState(item: IncidentDetail): DerivedIncidentState {
   const stage =
     item.workflowStage ??
     (item.status === 2 ? 8 : item.status === 3 ? 7 : item.status === 1 ? 1 : 0);
@@ -302,92 +285,53 @@ function buildStatusSummary(item: IncidentDetail, nowMs: number): StatusSummary 
     stage === 3 ||
     stage === 4 ||
     stage === 5 ||
-    actions.some((a) =>
-      [
-        "SiteVisitRequested",
-        "SiteVisitAutoQueued",
-        "DispatchAssigned",
-        "OperatorEnRoute",
-        "OperatorOnSite",
-        "DispatchSyncedEnRoute",
-        "DispatchSyncedOnSite",
-      ].includes(a.actionType)
-    );
-  const { isAcknowledged } = hasAcknowledgementEvidence(item, siteWorkflow);
+    actions.some((a) => SITE_ACTIONS.has(a.actionType));
+  const ackActionIso =
+    actions.find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)
+      ?.createdAt ?? null;
+  const ackIso = item.acknowledgedAt ?? ackActionIso;
+  const isAcknowledged =
+    Boolean(item.acknowledgedAt) ||
+    Boolean(ackActionIso) ||
+    item.status === 1 ||
+    resolved ||
+    escalated ||
+    (!siteWorkflow && (stage === 1 || stage === 2));
+  return { stage, resolved, escalated, actions, siteWorkflow, isAcknowledged, ackIso };
+}
 
-  if (resolved) {
-    return {
-      statusLabel: "Đã giải quyết",
-      nextStepLabel: "Sự cố đã được đóng",
-      etaLine: null,
-      tone: "success",
-    };
-  }
-  if (escalated) {
-    return {
-      statusLabel: "Đã chuyển cấp quản trị",
-      nextStepLabel: "Bộ phận quản trị đang xử lý",
-      etaLine: null,
-      tone: "danger",
-    };
-  }
-  if (!isAcknowledged) {
-    return {
-      statusLabel: "Đã gửi báo cáo",
-      nextStepLabel: "Nhân viên vận hành sẽ tiếp nhận",
-      etaLine: null,
-      tone: "warning",
-    };
-  }
-  if (stage === 6) {
-    return {
-      statusLabel: "Đang chờ bảo trì",
-      nextStepLabel: "Chờ kỹ thuật viên xử lý bảo trì",
-      etaLine: null,
-      tone: "warning",
-    };
-  }
+function buildStatusSummary(
+  item: IncidentDetail,
+  { stage, resolved, escalated, isAcknowledged }: DerivedIncidentState,
+  nowMs: number
+): StatusSummary {
+  const summary = (
+    statusLabel: string,
+    nextStepLabel: string,
+    tone: StatusSummary["tone"] = "warning",
+    etaLine: string | null = null
+  ): StatusSummary => ({ statusLabel, nextStepLabel, etaLine, tone });
+
+  if (resolved) return summary("Đã giải quyết", "Sự cố đã được đóng", "success");
+  if (escalated) return summary("Đã chuyển cấp quản trị", "Bộ phận quản trị đang xử lý", "danger");
+  if (!isAcknowledged) return summary("Đã gửi báo cáo", "Nhân viên vận hành sẽ tiếp nhận");
+  if (stage === 6) return summary("Đang chờ bảo trì", "Chờ kỹ thuật viên xử lý bảo trì");
   if (stage === 5 && (!item.activeDispatch || item.activeDispatch.status === 2)) {
-    return {
-      statusLabel: "Nhân viên đã có mặt tại tủ",
-      nextStepLabel: "Nhân viên kiểm tra tại tủ",
-      etaLine: null,
-      tone: "success",
-    };
+    return summary("Nhân viên đã có mặt tại tủ", "Nhân viên kiểm tra tại tủ", "success");
   }
   if (stage === 4 && (!item.activeDispatch || item.activeDispatch.status === 1)) {
-    const etaInfo = formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs);
-    return {
-      statusLabel: "Nhân viên đang đến tủ",
-      nextStepLabel: "Nhân viên kiểm tra tại tủ",
-      etaLine: etaInfo
-        ? `Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
-        : "Chưa có giờ đến dự kiến",
-      tone: "warning",
-    };
+    return summary(
+      "Nhân viên đang đến tủ",
+      "Nhân viên kiểm tra tại tủ",
+      "warning",
+      formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs) ?? "Chưa có giờ đến dự kiến"
+    );
   }
   if (stage === 3 || item.activeDispatch?.status === 0) {
-    return {
-      statusLabel: "Đã xếp lịch kiểm tra tại tủ",
-      nextStepLabel: "Chờ nhân viên xuất phát đến tủ",
-      etaLine: null,
-      tone: "warning",
-    };
+    return summary("Đã xếp lịch kiểm tra tại tủ", "Chờ nhân viên xuất phát đến tủ");
   }
-  if (stage === 2) {
-    return {
-      statusLabel: "Đang xử lý từ xa",
-      nextStepLabel: "Chờ kết quả xử lý",
-      etaLine: null,
-      tone: "warning",
-    };
-  }
-  return {
-    statusLabel: "Nhân viên vận hành đã tiếp nhận",
-    nextStepLabel: "Đang kiểm tra sự cố",
-    etaLine: null,
-    tone: "warning",
-  };
+  if (stage === 2) return summary("Đang xử lý từ xa", "Chờ kết quả xử lý");
+  return summary("Nhân viên vận hành đã tiếp nhận", "Đang kiểm tra sự cố");
 }
 
 function StatusSummaryCard({ summary }: { summary: StatusSummary }): JSX.Element {
@@ -427,12 +371,7 @@ function buildAcknowledgedStep(
   resolved: boolean,
   escalated: boolean,
   siteWorkflow: boolean
-): {
-  title: string;
-  detail: string;
-  done: boolean;
-  current: boolean;
-} {
+): ProgressStep {
   return {
     title: isAcknowledged
       ? "Nhân viên vận hành đã tiếp nhận"
@@ -457,354 +396,208 @@ function buildAcknowledgedStep(
 
 function buildProgressSteps(
   item: IncidentDetail,
+  { stage, resolved, escalated, actions, siteWorkflow, isAcknowledged, ackIso }: DerivedIncidentState,
   nowMs: number = Date.now()
-): Array<{
-  title: string;
-  detail: string;
-  done: boolean;
-  current: boolean;
-}> {
-  const stage =
-    item.workflowStage ??
-    (item.status === 2 ? 8 : item.status === 3 ? 7 : item.status === 1 ? 1 : 0);
-  const resolved = item.status === 2 || stage === 8;
-  const escalated = item.status === 3 || stage === 7;
-  const actions = item.actions ?? [];
+): ProgressStep[] {
   const hasMaintenance =
     stage === 6 || actions.some((a) => a.actionType === "MaintenanceCreated");
-  const siteWorkflow =
-    Boolean(item.requiresSiteVisit) ||
-    Boolean(item.activeDispatch) ||
-    stage === 3 ||
-    stage === 4 ||
-    stage === 5 ||
-    actions.some((a) =>
-      [
-        "SiteVisitRequested",
-        "SiteVisitAutoQueued",
-        "DispatchAssigned",
-        "OperatorEnRoute",
-        "OperatorOnSite",
-        "DispatchSyncedEnRoute",
-        "DispatchSyncedOnSite",
-      ].includes(a.actionType)
-    );
-
   const createdDetail = formatDateTimeLabel(item.createdAt) ?? "";
-  const { isAcknowledged, ackIso } = hasAcknowledgementEvidence(item, siteWorkflow);
   const ackTime = formatDateTimeLabel(ackIso);
+  const ackStep = buildAcknowledgedStep(stage, isAcknowledged, ackTime, resolved, escalated, siteWorkflow);
+  const steps: ProgressStep[] = [];
 
   if (!siteWorkflow) {
-    const steps: Array<{
-      title: string;
-      detail: string;
-      done: boolean;
-      current: boolean;
-    }> = [
+    steps.push(
       {
         title: "Hệ thống đã nhận báo cáo",
         detail: createdDetail,
         done: true,
         current: !resolved && !escalated && stage === 0,
       },
-      buildAcknowledgedStep(
-        stage,
-        isAcknowledged,
-        ackTime,
-        resolved,
-        escalated,
-        false
-      ),
-    ];
-
-    if (hasMaintenance) {
-      steps.push({
-        title: "Chờ bảo trì kỹ thuật",
-        detail:
-          stage === 6
-            ? "Đã lập phiếu bảo trì kỹ thuật cho tủ, đang chờ xử lý."
-            : "Đã ghi nhận bước bảo trì kỹ thuật.",
-        done: resolved || stage > 6,
-        current: !resolved && stage === 6,
-      });
-    }
-
-    if (escalated) {
-      steps.push({
-        title: "Đã chuyển cấp xử lý",
-        detail: "Sự cố đã được chuyển cấp để bộ phận quản trị xử lý tiếp.",
-        done: resolved,
-        current: !resolved && escalated,
-      });
-    }
-
-    steps.push({
-      title: "Đã giải quyết",
-      detail: resolved
-        ? item.resolutionSummary ?? "Sự cố đã được giải quyết."
-        : "Sẽ cập nhật ngay khi hoàn tất.",
-      done: resolved,
-      current: resolved,
-    });
-
-    return steps;
-  }
-
-  const dispatch = isAcknowledged ? item.activeDispatch : null;
-  const parseActionMs = (iso?: string | null): number => {
-    if (!iso) return 0;
-    const ms = Date.parse(iso);
-    return Number.isNaN(ms) ? 0 : ms;
-  };
-  const findLatestAction = (
-    predicate: (a: IncidentActionItem) => boolean
-  ): IncidentActionItem | undefined => {
-    let best: IncidentActionItem | undefined;
-    let bestMs = -1;
-    for (const a of actions) {
-      if (!predicate(a)) continue;
-      const ms = parseActionMs(a.createdAt);
-      if (ms >= bestMs) {
-        best = a;
-        bestMs = ms;
+      ackStep
+    );
+  } else {
+    const dispatch = isAcknowledged ? item.activeDispatch : null;
+    const parseActionMs = (iso?: string | null): number => Date.parse(iso ?? "") || 0;
+    const findLatestAction = (
+      predicate: (a: IncidentActionItem) => boolean
+    ): IncidentActionItem | undefined => {
+      let best: IncidentActionItem | undefined;
+      let bestMs = -1;
+      for (const a of actions) {
+        if (!predicate(a)) continue;
+        const ms = parseActionMs(a.createdAt);
+        if (ms >= bestMs) {
+          best = a;
+          bestMs = ms;
+        }
       }
-    }
-    return best;
-  };
-  const lastReopenMs = actions.reduce<number>((max, a) => {
-    if (
-      a.actionType === "StatusChanged" &&
-      a.fromStatus === 3 &&
-      a.toStatus === 1
-    ) {
-      const ms = parseActionMs(a.createdAt);
-      if (ms > max) return ms;
-    }
-    return max;
-  }, 0);
-  const lastMaintResetMs = actions.reduce<number>((max, a) => {
-    if (
-      a.actionType === "MaintenanceClosed" ||
-      a.actionType === "MaintenanceCancelled"
-    ) {
-      const ms = parseActionMs(a.createdAt);
-      if (ms > max) return ms;
-    }
-    return max;
-  }, 0);
-  const lastMaintCreatedMs = actions.reduce<number>((max, a) => {
-    if (a.actionType === "MaintenanceCreated") {
-      const ms = parseActionMs(a.createdAt);
-      if (ms > max) return ms;
-    }
-    return max;
-  }, 0);
-  // Tolerate legacy payloads where MaintenanceClosed/Cancelled wasn't public by
-  // advancing the cycle boundary if a new site-visit milestone occurred afterward.
-  const hasPostMaintVisitMilestone =
-    lastMaintCreatedMs > 0 &&
-    lastMaintResetMs < lastMaintCreatedMs &&
-    actions.some(
+      return best;
+    };
+    const latestMs = (predicate: (a: IncidentActionItem) => boolean) =>
+      parseActionMs(findLatestAction(predicate)?.createdAt);
+
+    const lastReopenMs = latestMs(
+      (a) => a.actionType === "StatusChanged" && a.fromStatus === 3 && a.toStatus === 1
+    );
+    const lastMaintResetMs = latestMs(
+      (a) => a.actionType === "MaintenanceClosed" || a.actionType === "MaintenanceCancelled"
+    );
+    const lastMaintCreatedMs = latestMs((a) => a.actionType === "MaintenanceCreated");
+    // Tolerate legacy payloads where MaintenanceClosed/Cancelled wasn't public by
+    // advancing the cycle boundary if a new site-visit milestone occurred afterward.
+    const hasPostMaintVisitMilestone =
+      lastMaintCreatedMs > 0 &&
+      lastMaintResetMs < lastMaintCreatedMs &&
+      actions.some(
+        (a) =>
+          parseActionMs(a.createdAt) > lastMaintCreatedMs &&
+          (SITE_ACTIONS.has(a.actionType) || a.actionType === "DispatchSynced")
+      );
+    const cycleResetMs = Math.max(
+      lastReopenMs,
+      lastMaintResetMs,
+      hasPostMaintVisitMilestone ? lastMaintCreatedMs : 0
+    );
+    const departedFloorMs = Math.max(cycleResetMs, parseActionMs(dispatch?.departedAt));
+    const arrivedFloorMs = Math.max(cycleResetMs, parseActionMs(dispatch?.arrivedAt));
+
+    const isEnRouteMilestone = (a: IncidentActionItem) =>
+      a.actionType === "OperatorEnRoute" || a.actionType === "DispatchSyncedEnRoute";
+    const isOnSiteMilestone = (a: IncidentActionItem) =>
+      a.actionType === "OperatorOnSite" || a.actionType === "DispatchSyncedOnSite";
+
+    const isStageWaitingOrPreDispatch = stage <= 3 || dispatch?.status === 0;
+    const canInspectTrip = isAcknowledged && !isStageWaitingOrPreDispatch;
+
+    const onSiteAction =
+      canInspectTrip && (!dispatch || dispatch.status === 2)
+        ? findLatestAction(
+            (a) => isOnSiteMilestone(a) && parseActionMs(a.createdAt) >= arrivedFloorMs
+          )
+        : undefined;
+
+    const enRouteAction =
+      canInspectTrip &&
+      (dispatch
+        ? (dispatch.status === 1 || dispatch.status === 2) && Boolean(dispatch.departedAt)
+        : onSiteAction?.actionType !== "DispatchSyncedOnSite")
+        ? findLatestAction(
+            (a) => isEnRouteMilestone(a) && parseActionMs(a.createdAt) >= departedFloorMs
+          )
+        : undefined;
+
+    const enRouteDone =
+      canInspectTrip &&
+      (dispatch
+        ? (dispatch.status === 1 &&
+            (Boolean(enRouteAction) || Boolean(dispatch.departedAt) || stage === 4)) ||
+          (dispatch.status === 2 && Boolean(dispatch.departedAt))
+        : Boolean(enRouteAction) || stage === 4);
+    const onSiteDone =
+      canInspectTrip &&
+      (dispatch ? dispatch.status === 2 : Boolean(onSiteAction) || stage === 5);
+    const etaInfo =
+      isAcknowledged && stage === 4 && (!dispatch || dispatch.status === 1)
+        ? formatEtaCountdown(dispatch?.estimatedArrivalAt, nowMs)
+        : null;
+
+    const siteVisitAction = findLatestAction(
       (a) =>
-        parseActionMs(a.createdAt) > lastMaintCreatedMs &&
-        [
-          "SiteVisitRequested",
-          "SiteVisitAutoQueued",
-          "DispatchAssigned",
-          "OperatorEnRoute",
-          "DispatchSyncedEnRoute",
-          "OperatorOnSite",
-          "DispatchSyncedOnSite",
-          "DispatchSynced",
-        ].includes(a.actionType)
+        (a.actionType === "SiteVisitRequested" || a.actionType === "SiteVisitAutoQueued") &&
+        parseActionMs(a.createdAt) >= cycleResetMs
     );
-  const cycleResetMs = Math.max(
-    lastReopenMs,
-    lastMaintResetMs,
-    hasPostMaintVisitMilestone ? lastMaintCreatedMs : 0
-  );
-  const departedFloorMs = dispatch?.departedAt
-    ? Math.max(cycleResetMs, parseActionMs(dispatch.departedAt))
-    : cycleResetMs;
-  const arrivedFloorMs = dispatch?.arrivedAt
-    ? Math.max(cycleResetMs, parseActionMs(dispatch.arrivedAt))
-    : cycleResetMs;
-
-  const isEnRouteMilestone = (a: IncidentActionItem) =>
-    a.actionType === "OperatorEnRoute" ||
-    a.actionType === "DispatchSyncedEnRoute";
-  const isOnSiteMilestone = (a: IncidentActionItem) =>
-    a.actionType === "OperatorOnSite" ||
-    a.actionType === "DispatchSyncedOnSite";
-
-  const isStageWaitingOrPreDispatch = stage <= 3 || dispatch?.status === 0;
-
-  const onSiteAction =
-    !isAcknowledged || isStageWaitingOrPreDispatch
-      ? undefined
-      : dispatch
-        ? dispatch.status !== 2
-          ? undefined
-          : findLatestAction(
-              (a) =>
-                isOnSiteMilestone(a) &&
-                parseActionMs(a.createdAt) >= arrivedFloorMs
-            )
-        : findLatestAction(
-            (a) =>
-              isOnSiteMilestone(a) && parseActionMs(a.createdAt) >= cycleResetMs
-          );
-
-  const enRouteAction =
-    !isAcknowledged || isStageWaitingOrPreDispatch
-      ? undefined
-      : dispatch
-        ? dispatch.status === 1 || dispatch.status === 2
-          ? dispatch.departedAt
-            ? findLatestAction(
-                (a) =>
-                  isEnRouteMilestone(a) &&
-                  parseActionMs(a.createdAt) >= departedFloorMs
-              )
-            : undefined
-          : undefined
-        : onSiteAction?.actionType === "DispatchSyncedOnSite"
-          ? undefined
-          : findLatestAction(
-              (a) =>
-                isEnRouteMilestone(a) &&
-                parseActionMs(a.createdAt) >= cycleResetMs
-            );
-
-  const enRouteDone =
-    isAcknowledged &&
-    !isStageWaitingOrPreDispatch &&
-    (dispatch
-      ? (dispatch.status === 1 &&
-          (Boolean(enRouteAction) || Boolean(dispatch.departedAt) || stage === 4)) ||
-        (dispatch.status === 2 && Boolean(dispatch.departedAt))
-      : Boolean(enRouteAction) || stage === 4);
-  const onSiteDone =
-    isAcknowledged &&
-    !isStageWaitingOrPreDispatch &&
-    (dispatch
-      ? dispatch.status === 2
-      : Boolean(onSiteAction) || stage === 5);
-  const etaInfo =
-    isAcknowledged && stage === 4 && (!dispatch || dispatch.status === 1)
-      ? formatEtaCountdown(dispatch?.estimatedArrivalAt, nowMs)
-      : null;
-
-  const siteVisitAction = findLatestAction(
-    (a) =>
-      ["SiteVisitRequested", "SiteVisitAutoQueued"].includes(a.actionType) &&
-      parseActionMs(a.createdAt) >= cycleResetMs
-  );
-  const siteVisitTime = formatDateTimeLabel(siteVisitAction?.createdAt);
-  const siteVisitMs = parseActionMs(siteVisitAction?.createdAt);
-  const ackMs = parseActionMs(ackIso);
-  const scheduledDone =
-    Boolean(siteVisitAction) ||
-    stage === 3 ||
-    enRouteDone ||
-    onSiteDone ||
-    hasMaintenance ||
-    Boolean(dispatch);
-  const createdStep = {
-    title: "Hệ thống đã nhận báo cáo",
-    detail: createdDetail,
-    done: true,
-    current: false,
-  };
-  const ackStep = buildAcknowledgedStep(
-    stage,
-    isAcknowledged,
-    ackTime,
-    resolved,
-    escalated,
-    true
-  );
-  const scheduledStep = {
-    title: "Đã xếp lịch kiểm tra tại tủ",
-    detail: siteVisitTime
-      ? `Xếp lịch lúc ${siteVisitTime}`
-      : "Đã ghi nhận xếp lịch kiểm tra tại tủ",
-    done: scheduledDone,
-    current: false,
-  };
-  const scheduledBeforeAck =
-    scheduledDone &&
-    ((!isAcknowledged && Boolean(siteVisitAction)) ||
-      (siteVisitMs > 0 && ackMs > 0 && siteVisitMs < ackMs));
-
-  const steps: Array<{
-    title: string;
-    detail: string;
-    done: boolean;
-    current: boolean;
-  }> = [
-    createdStep,
-    ...(scheduledBeforeAck ? [scheduledStep, ackStep] : [ackStep, scheduledStep]),
-  ];
-
-  if (enRouteDone || (!resolved && !escalated && !onSiteDone && stage < 5)) {
-    const enRouteTime = formatDateTimeLabel(
-      enRouteAction?.createdAt ?? (enRouteDone ? dispatch?.departedAt : null)
-    );
-    steps.push({
-      title: !enRouteDone
-        ? "Chờ nhân viên xuất phát đến tủ"
-        : "Nhân viên đang đến tủ",
-      detail:
-        isAcknowledged && stage === 4
-          ? etaInfo
-            ? `Dự kiến đến lúc ${etaInfo.etaClock} (${etaInfo.remainingLabel})`
-            : "Chưa có giờ đến dự kiến"
-          : enRouteDone
-            ? enRouteTime
-              ? `Ghi nhận lúc ${enRouteTime}`
-              : "Nhân viên đã xuất phát tới tủ"
-            : isAcknowledged
-              ? "Đã xếp lịch, đang chờ nhân viên xuất phát."
-              : "Nhân viên vận hành sẽ tiếp nhận trước khi xuất phát.",
-      done: enRouteDone,
-      current:
-        !resolved &&
-        !escalated &&
-        isAcknowledged &&
-        (stage === 4 || stage === 3),
-    });
-  }
-
-  const onSiteTime = formatDateTimeLabel(
-    onSiteAction?.createdAt ?? (onSiteDone ? dispatch?.arrivedAt : null)
-  );
-  if (onSiteDone || (!resolved && !escalated && stage !== 6)) {
-    steps.push({
-      title:
-        !enRouteAction && onSiteDone
-          ? "Đã tiếp nhận trực tiếp tại tủ"
-          : "Đã có mặt tại tủ & xử lý",
-      detail:
-        isAcknowledged && stage === 5
-          ? `Nhân viên vận hành đã có mặt và đang kiểm tra tại tủ${
-              onSiteTime ? ` (${onSiteTime})` : ""
-            }`
-          : onSiteDone
-            ? onSiteTime
-              ? `Đã có mặt tại tủ lúc ${onSiteTime}`
-              : "Đã có mặt tại tủ"
-            : "Sẽ cập nhật khi nhân viên tới tủ",
-      done: onSiteDone,
-      current: !resolved && !escalated && isAcknowledged && stage === 5,
-    });
-  } else if (resolved && !onSiteDone && !hasMaintenance) {
-    steps.push({
-      title: "Đã có mặt tại tủ & xử lý",
-      detail: "Đã xử lý trước khi tới tủ",
-      done: false,
+    const siteVisitTime = formatDateTimeLabel(siteVisitAction?.createdAt);
+    const siteVisitMs = parseActionMs(siteVisitAction?.createdAt);
+    const ackMs = parseActionMs(ackIso);
+    const scheduledDone =
+      Boolean(siteVisitAction) ||
+      stage === 3 ||
+      enRouteDone ||
+      onSiteDone ||
+      hasMaintenance ||
+      Boolean(dispatch);
+    const createdStep: ProgressStep = {
+      title: "Hệ thống đã nhận báo cáo",
+      detail: createdDetail,
+      done: true,
       current: false,
-    });
+    };
+    const scheduledStep: ProgressStep = {
+      title: "Đã xếp lịch kiểm tra tại tủ",
+      detail: siteVisitTime
+        ? `Xếp lịch lúc ${siteVisitTime}`
+        : "Đã ghi nhận xếp lịch kiểm tra tại tủ",
+      done: scheduledDone,
+      current: false,
+    };
+    const scheduledBeforeAck =
+      scheduledDone &&
+      ((!isAcknowledged && Boolean(siteVisitAction)) ||
+        (siteVisitMs > 0 && ackMs > 0 && siteVisitMs < ackMs));
+
+    steps.push(
+      createdStep,
+      ...(scheduledBeforeAck ? [scheduledStep, ackStep] : [ackStep, scheduledStep])
+    );
+
+    if (enRouteDone || (!resolved && !escalated && !onSiteDone && stage < 5)) {
+      const enRouteTime = formatDateTimeLabel(
+        enRouteAction?.createdAt ?? (enRouteDone ? dispatch?.departedAt : null)
+      );
+      steps.push({
+        title: !enRouteDone
+          ? "Chờ nhân viên xuất phát đến tủ"
+          : "Nhân viên đang đến tủ",
+        detail:
+          isAcknowledged && stage === 4
+            ? etaInfo ?? "Chưa có giờ đến dự kiến"
+            : enRouteDone
+              ? enRouteTime
+                ? `Ghi nhận lúc ${enRouteTime}`
+                : "Nhân viên đã xuất phát tới tủ"
+              : isAcknowledged
+                ? "Đã xếp lịch, đang chờ nhân viên xuất phát."
+                : "Nhân viên vận hành sẽ tiếp nhận trước khi xuất phát.",
+        done: enRouteDone,
+        current:
+          !resolved &&
+          !escalated &&
+          isAcknowledged &&
+          (stage === 4 || stage === 3),
+      });
+    }
+
+    const onSiteTime = formatDateTimeLabel(
+      onSiteAction?.createdAt ?? (onSiteDone ? dispatch?.arrivedAt : null)
+    );
+    if (onSiteDone || (!resolved && !escalated && stage !== 6)) {
+      steps.push({
+        title:
+          !enRouteAction && onSiteDone
+            ? "Đã tiếp nhận trực tiếp tại tủ"
+            : "Đã có mặt tại tủ & xử lý",
+        detail:
+          isAcknowledged && stage === 5
+            ? `Nhân viên vận hành đã có mặt và đang kiểm tra tại tủ${
+                onSiteTime ? ` (${onSiteTime})` : ""
+              }`
+            : onSiteDone
+              ? onSiteTime
+                ? `Đã có mặt tại tủ lúc ${onSiteTime}`
+                : "Đã có mặt tại tủ"
+              : "Sẽ cập nhật khi nhân viên tới tủ",
+        done: onSiteDone,
+        current: !resolved && !escalated && isAcknowledged && stage === 5,
+      });
+    } else if (resolved && !onSiteDone && !hasMaintenance) {
+      steps.push({
+        title: "Đã có mặt tại tủ & xử lý",
+        detail: "Đã xử lý trước khi tới tủ",
+        done: false,
+        current: false,
+      });
+    }
   }
 
   if (hasMaintenance) {
@@ -832,7 +625,9 @@ function buildProgressSteps(
     title: "Đã giải quyết",
     detail: resolved
       ? item.resolutionSummary ?? "Sự cố đã được giải quyết."
-      : "Sự cố sẽ được đóng sau khi xử lý xong.",
+      : siteWorkflow
+        ? "Sự cố sẽ được đóng sau khi xử lý xong."
+        : "Sẽ cập nhật ngay khi hoàn tất.",
     done: resolved,
     current: resolved,
   });

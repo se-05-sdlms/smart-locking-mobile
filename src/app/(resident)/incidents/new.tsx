@@ -14,13 +14,50 @@ import { incidentApi } from "@/features/incidents/api";
 import { returnApi } from "@/features/returns/api";
 
 const categories = [
-  { value: "Compartment", label: "Tủ/ngăn" },
-  { value: "Parcel", label: "Bưu kiện" },
-  { value: "Retrieval", label: "Nhận" },
-  { value: "Return", label: "Gửi" },
-  { value: "Payment", label: "Thanh toán" },
-  { value: "Other", label: "Khác" },
-];
+  {
+    category: "CannotOpenCompartment",
+    type: "Compartment",
+    label: "Không mở được ngăn",
+    hint: "Hệ thống sẽ kiểm tra từ xa trước và tự xếp lịch nhân viên tới tủ nếu ngăn vẫn kẹt.",
+  },
+  {
+    category: "LockerMalfunction",
+    type: "Locker",
+    label: "Tủ lỗi / Mất điện",
+    hint: "Mức khẩn cấp: tủ được tạm ngưng nhận đơn mới và ưu tiên nhân viên tới kiểm tra ngay.",
+  },
+  {
+    category: "RetrievalIssue",
+    type: "Retrieval",
+    label: "Lỗi khi nhận hàng",
+    hint: "CSKH kiểm tra OTP, điều kiện thanh toán và hỗ trợ mở ngăn nhận hàng.",
+  },
+  {
+    category: "ParcelIssue",
+    type: "Parcel",
+    label: "Sự cố bưu kiện",
+    hint: "CSKH đối chiếu ảnh vận đơn và lịch sử gửi/lấy hàng của bạn.",
+  },
+  {
+    category: "ReturnIssue",
+    type: "Return",
+    label: "Lỗi gửi trả hàng",
+    hint: "CSKH kiểm tra yêu cầu trả hàng và hỗ trợ mở ngăn hoặc cấp lại mã.",
+  },
+  {
+    category: "PaymentIssue",
+    type: "Payment",
+    label: "Lỗi thanh toán",
+    hint: "CSKH đối soát giao dịch VietQR/PayOS và phí quá hạn của bạn.",
+  },
+  {
+    category: "Other",
+    type: "Other",
+    label: "Vấn đề khác",
+    hint: "Nhân viên vận hành sẽ tiếp nhận và liên hệ hỗ trợ theo mô tả của bạn.",
+  },
+] as const;
+
 export default function NewIncidentScreen(): JSX.Element {
   const params = useLocalSearchParams<{
     parcelId?: string;
@@ -29,14 +66,14 @@ export default function NewIncidentScreen(): JSX.Element {
   }>();
   const relatedId = params.parcelId ?? params.returnId ?? params.paymentId;
   const [lockerId, setLockerId] = useState("");
-  const [type, setType] = useState(
+  const [selectedCategory, setSelectedCategory] = useState<string>(
     params.parcelId
-      ? "Parcel"
+      ? "ParcelIssue"
       : params.returnId
-        ? "Return"
+        ? "ReturnIssue"
         : params.paymentId
-          ? "Payment"
-          : "Compartment"
+          ? "PaymentIssue"
+          : "CannotOpenCompartment"
   );
   const [description, setDescription] = useState("");
   const [photo, setPhoto] = useState("");
@@ -45,12 +82,17 @@ export default function NewIncidentScreen(): JSX.Element {
   const [cameraBusy, setCameraBusy] = useState(false);
   const [cameraBlocked, setCameraBlocked] = useState(false);
   const cameraPending = useRef(false);
+
+  const activeDefinition =
+    categories.find((item) => item.category === selectedCategory) ?? categories[0];
+
   useEffect(() => {
     void deliveryRequestApi
       .getProfile()
       .then((profile) => setLockerId(profile.registeredLockerId ?? ""))
       .catch(() => setError("Không thể xác định tủ đã đăng ký."));
   }, []);
+
   const choose = async () => {
     if (cameraPending.current || busy) return;
     cameraPending.current = true;
@@ -79,6 +121,7 @@ export default function NewIncidentScreen(): JSX.Element {
       setCameraBusy(false);
     }
   };
+
   const submit = async () => {
     if (busy || cameraPending.current) return;
     if (!lockerId)
@@ -88,10 +131,10 @@ export default function NewIncidentScreen(): JSX.Element {
     setError("");
     try {
       const evidenceUrl = photo ? await returnApi.uploadImage(photo) : undefined;
-      const label = categories.find((item) => item.value === type)?.label ?? "Khác";
       const created = await incidentApi.create({
-        type,
-        title: `Sự cố ${label}`,
+        type: activeDefinition.type,
+        category: activeDefinition.category,
+        title: activeDefinition.label,
         description,
         lockerId,
         parcelId: params.parcelId,
@@ -106,6 +149,7 @@ export default function NewIncidentScreen(): JSX.Element {
       setBusy(false);
     }
   };
+
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ResidentForm>
@@ -116,26 +160,43 @@ export default function NewIncidentScreen(): JSX.Element {
         >
           <ScreenHeader title="Báo cáo sự cố" />
           <View className="gap-2">
-            {[categories.slice(0, 3), categories.slice(3)].map((row, index) => (
-              <View key={index} className="flex-row gap-2">
-                {row.map((item) => (
+            <Typography.Paragraph className="text-sm font-medium">
+              Chọn loại vấn đề bạn đang gặp
+            </Typography.Paragraph>
+            <View
+              accessibilityLabel="Loại vấn đề bạn đang gặp"
+              accessibilityRole="radiogroup"
+              className="flex-row flex-wrap gap-2"
+            >
+              {categories.map((item) => {
+                const isSelected = selectedCategory === item.category;
+                return (
                   <Button
-                    key={item.value}
-                    className="min-w-0 flex-1"
+                    key={item.category}
+                    accessibilityLabel={item.label}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected, selected: isSelected }}
                     size="sm"
-                    variant={type === item.value ? "primary" : "secondary"}
-                    onPress={() => setType(item.value)}
+                    variant={isSelected ? "primary" : "secondary"}
+                    onPress={() => setSelectedCategory(item.category)}
                   >
                     <Button.Label>{item.label}</Button.Label>
                   </Button>
-                ))}
-              </View>
-            ))}
+                );
+              })}
+            </View>
+            <Card>
+              <Card.Body className="py-3">
+                <Typography.Paragraph className="text-xs text-muted">
+                  {activeDefinition.hint}
+                </Typography.Paragraph>
+              </Card.Body>
+            </Card>
           </View>
           {relatedId ? (
             <View className="gap-2">
               <Typography.Paragraph className="text-sm font-medium">
-                Bưu kiện liên quan
+                Mã liên quan
               </Typography.Paragraph>
               <Chip color="accent" variant="soft">
                 {relatedId}
@@ -147,7 +208,7 @@ export default function NewIncidentScreen(): JSX.Element {
             <TextArea
               value={description}
               onChangeText={setDescription}
-              placeholder="Mô tả sự cố của bạn..."
+              placeholder="Ví dụ: Ngăn C01 báo đã mở nhưng cửa không bật ra..."
               maxLength={500}
             />
             <Typography.Paragraph className="text-right text-xs text-muted">

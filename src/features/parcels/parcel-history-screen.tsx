@@ -3,7 +3,6 @@ import { PressableFeedback, SearchField, Tabs, Typography } from "heroui-native"
 import type { JSX } from "react";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { GravityIcon } from "@/components/icons/gravity-icon";
 import { ParcelImage } from "@/components/ui/parcel-image";
 import { ResidentFeed } from "@/components/ui/resident-feed";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -141,9 +140,11 @@ function IncomingRow({ parcel }: { parcel: ParcelListItem }): JSX.Element {
     >
       <View className="border-b border-separator">
         <View className="flex-row items-center gap-3 py-4">
-          <View className="h-16 w-16 items-center justify-center rounded-xl bg-accent-soft">
-            <GravityIcon name="package" tone="accent" />
-          </View>
+          <ParcelImage
+            uri={parcel.parcelImageUrl}
+            recyclingKey={parcel.id}
+            className="h-16 w-16 rounded-xl"
+          />
           <View className="min-w-0 flex-1 gap-1">
             <View className="min-w-0 gap-1">
               <Typography.Heading className="text-base" numberOfLines={1} ellipsizeMode="middle">

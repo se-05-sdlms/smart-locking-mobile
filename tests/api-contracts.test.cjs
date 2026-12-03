@@ -68,3 +68,20 @@ test("push registration sends installation ID in PUT body; deletion uses its enc
   assert.equal(calls[1].url, "/device-installations/a%2Fb");
   assert.equal(calls[1].options.method, "DELETE");
 });
+
+test("resident incident API keeps reporter routes and tolerates legacy payloads", async () => {
+  const { api, calls } = loadApi("features/incidents/api.ts", "incidentApi");
+  await api.getMine();
+  await api.get("inc-1");
+  await api.create({
+    type: "Compartment",
+    category: "CannotOpenCompartment",
+    title: "Kẹt ngăn",
+    description: "Không mở được ngăn A01",
+    lockerId: "locker-1",
+  });
+  assert.equal(calls[0].url, "/incidents/mine");
+  assert.equal(calls[1].url, "/incidents/inc-1");
+  assert.equal(calls[2].url, "/incidents");
+  assert.equal(calls[2].options.method, "POST");
+});

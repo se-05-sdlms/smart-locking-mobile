@@ -15,15 +15,49 @@ export const returnApi = {
     });
     return result.url;
   },
-  create: (imageUrl: string, note: string) => {
+  create: (imageUrl: string, note: string, recipientPhone?: string) => {
     const trimmedNote = note.trim();
     if (!trimmedNote) return Promise.reject(new Error("Hãy nhập ghi chú về món đồ cần gửi."));
+    const trimmedPhone = recipientPhone?.trim();
     return apiRequest<ReturnRequestItem>("/returns", {
       method: "POST",
-      body: JSON.stringify({ imageUrl, note: trimmedNote }),
+      body: JSON.stringify({
+        imageUrl,
+        note: trimmedNote,
+        ...(trimmedPhone ? { recipientPhone: trimmedPhone } : {}),
+      }),
       authenticated: true,
     });
   },
+  resolveRecipient: (phone: string) =>
+    apiRequest<{ registered: boolean; fullName: string | null; phone: string }>(
+      "/returns/resolve-recipient",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone: phone.trim() }),
+        authenticated: true,
+      }
+    ),
+  getIncoming: (lockerCode?: string) =>
+    apiRequest<
+      Array<{
+        id: string;
+        status: string | number;
+        senderName: string;
+        lockerId: string;
+        lockerCode: string;
+        lockerName: string;
+        lockerAddress: string;
+        compartmentCode: string | null;
+        imageUrl: string;
+        note: string | null;
+        pickupCode: string;
+        depositedAt: string | null;
+        pickedUpAt: string | null;
+      }>
+    >(`/returns/incoming${lockerCode ? `?lockerCode=${encodeURIComponent(lockerCode)}` : ""}`, {
+      authenticated: true,
+    }),
   getPage: (page = 1) =>
     apiRequest<PageResponse<ReturnRequestItem>>(`/returns?pageNumber=${page}&pageSize=30`, {
       authenticated: true,
@@ -35,9 +69,16 @@ export const returnApi = {
   get: (id: string) => apiRequest<ReturnRequestItem>(`/returns/${id}`, { authenticated: true }),
   cancel: (id: string) =>
     apiRequest<ReturnRequestItem>(`/returns/${id}:cancel`, { method: "POST", authenticated: true }),
-  allocateAndOpen: (id: string) =>
+  allocateAndOpen: (id: string, scannedLockerCode?: string) =>
     apiRequest<ReturnUnlock>(`/returns/${id}:openCompartment`, {
       method: "POST",
       authenticated: true,
+      ...(scannedLockerCode ? { body: JSON.stringify({ scannedLockerCode }) } : {}),
+    }),
+  recipientOpenCompartment: (id: string, scannedLockerCode: string) =>
+    apiRequest<ReturnUnlock>(`/returns/${id}:recipientOpenCompartment`, {
+      method: "POST",
+      authenticated: true,
+      body: JSON.stringify({ scannedLockerCode }),
     }),
 };

@@ -40,6 +40,12 @@
       "expo-status-bar",
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép Boxora sử dụng camera để quét mã QR trên tủ khóa."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "defaultChannel": "default"

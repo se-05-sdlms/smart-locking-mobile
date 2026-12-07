@@ -106,7 +106,12 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         setPendingRegistration(null);
         // Record the chosen package on the Backend now that the Resident is signed in (SRS UC-01).
         // It must not delay or fail registration; a failure leaves the preference for Account > Package.
-        void subscribeAfterRegistration(session.user.id, pendingRegistration.accountPackageId);
+        void subscribeAfterRegistration(
+          session.user.id,
+          pendingRegistration.accountPackageId,
+          undefined,
+          pendingRegistration.registeredLockerId
+        );
       },
       logout: async () => {
         // Keep credentials for a retry if server-side cleanup fails.

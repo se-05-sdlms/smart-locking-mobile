@@ -163,6 +163,9 @@ function screen(kind, get) {
       ScreenHeader: component("ScreenHeader"),
     },
     "@/components/ui/action-error": { ActionError: component("ActionError") },
+    "@/components/ui/locker-qr-scanner-modal": {
+      LockerQrScannerModal: component("LockerQrScannerModal"),
+    },
     "@/features/support/locker-support-card": { LockerSupportCard: component("LockerSupportCard") },
     "@/features/parcels/api": { parcelApi: api },
     "@/features/returns/api": { returnApi: api },

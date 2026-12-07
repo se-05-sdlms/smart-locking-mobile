@@ -151,7 +151,7 @@ function setupRegisterHarness(overrides = {}) {
       jsxs: (type, props) => ({ type, props }),
     },
     "heroui-native": ui,
-    "react-native": { View: "View", ScrollView: "ScrollView" },
+    "react-native": { Modal: "Modal", Pressable: "Pressable", View: "View", ScrollView: "ScrollView" },
     "expo-router": {
       router: {
         push: (r) => routes.push({ action: "push", route: r }),
@@ -214,6 +214,12 @@ function setupRegisterHarness(overrides = {}) {
       )[0].props.onChangeText(val);
       render();
     },
+    setEmail(val) {
+      findNodes(
+        (n) => isType(n, "AuthField") && String(n.props?.label ?? "").startsWith("Email")
+      )[0].props.onChangeText(val);
+      render();
+    },
     setPassword(val) {
       findNodes(
         (n) => isType(n, "AuthField") && n.props?.label === "Mật khẩu"
@@ -227,7 +233,14 @@ function setupRegisterHarness(overrides = {}) {
       render();
     },
     setLocker(item) {
-      findNodes("Select")[0].props.onValueChange(item);
+      findNodes(
+        (n) => isType(n, "Pressable") && n.props?.accessibilityLabel === "Chọn locker gần bạn"
+      )[0].props.onPress();
+      render();
+      const option = findNodes(
+        (n) => isType(n, "Pressable") && JSON.stringify(n).includes(item.code ?? "L01")
+      )[0];
+      if (option) option.props.onPress();
       render();
     },
     clickTerms() {
@@ -239,7 +252,11 @@ function setupRegisterHarness(overrides = {}) {
       render();
     },
     acceptConsent(val = true) {
-      findNodes("Checkbox")[0].props.onSelectedChange(val);
+      const cb = findNodes(
+        (n) => isType(n, "Pressable") && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      const current = Boolean(cb.props?.accessibilityState?.checked);
+      if (current !== Boolean(val)) cb.props.onPress();
       render();
     },
     async submit() {
@@ -257,7 +274,17 @@ describe("Terms & Privacy legal consent gate & validation", () => {
   test("checkbox is disabled until both Terms and Privacy links have been opened", () => {
     const h = setupRegisterHarness();
 
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
     const getSubmitButton = () =>
       h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
 
@@ -293,7 +320,17 @@ describe("Terms & Privacy legal consent gate & validation", () => {
   test("submit button is enabled only after consent checkbox is accepted", () => {
     const h = setupRegisterHarness();
 
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
     const getSubmitButton = () =>
       h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
 
@@ -321,8 +358,11 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Fill valid fields
     h.setFullName("Trần Minh Cường");
     h.setPhone("0912 345 678");
+    h.setEmail("resident@example.com");
     h.setPassword("ValidPass123");
     h.setConfirm("ValidPass123");
+    await new Promise((r) => setTimeout(r, 10));
+    h.render();
     h.setLocker({ value: "locker-1", label: "Tủ 1" });
 
     // Open legal docs & accept consent
@@ -357,7 +397,7 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Navigated to verify-otp
     const lastRoute = h.routes[h.routes.length - 1];
     assert.equal(lastRoute.route.pathname, "/verify-otp");
-    assert.equal(lastRoute.route.params.phone, "0912345678");
+    assert.equal(lastRoute.route.params.destination, "resident@example.com");
     assert.equal(lastRoute.route.params.flow, "register");
   });
 
@@ -402,8 +442,11 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Fill valid info
     h.setFullName("Trần Minh Cường");
     h.setPhone("0912345678");
+    h.setEmail("resident@example.com");
     h.setPassword("ValidPass123");
     h.setConfirm("ValidPass123");
+    await new Promise((r) => setTimeout(r, 10));
+    h.render();
     h.setLocker({ value: "locker-1", label: "Tủ 1" });
 
     // Open legal docs and check consent
@@ -413,7 +456,17 @@ describe("Terms & Privacy legal consent gate & validation", () => {
 
     const getSubmitButton = () =>
       h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
 
     // Trigger failed submit
     await h.submit();
@@ -504,7 +557,10 @@ function setupReturnHarness() {
     "heroui-native": ui,
     "react-native": {
       Linking: {},
+      Modal: "Modal",
+      Pressable: "Pressable",
       ScrollView: "ScrollView",
+      TextInput: "TextInput",
       View: "View",
     },
     "@/components/ui/resident-form": { ResidentForm: "ResidentForm" },
@@ -548,7 +604,11 @@ function setupReturnHarness() {
     creates,
     routes,
     async takePhoto() {
-      const photoBtn = collectNodes(tree).find((n) => n.type === ui.Button);
+      const photoBtn = collectNodes(tree).find(
+        (n) =>
+          (n.type === ui.Button || n.type === "Button") &&
+          JSON.stringify(n).includes("Mở camera")
+      );
       await photoBtn.props.onPress();
       await this.flush();
     },

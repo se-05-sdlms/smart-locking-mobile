@@ -419,25 +419,30 @@ export function RegisterScreen(): JSX.Element {
             </LinkButton.Label>
           </LinkButton>
         </View>
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: accepted, disabled: submitting }}
-          accessibilityLabel="Đồng ý với điều khoản sử dụng và chính sách bảo mật"
-          disabled={submitting}
-          onPress={() => setAccepted((prev) => !prev)}
-          className="flex-row items-start gap-3 py-1"
-        >
-          <View
-            className={`mt-0.5 h-[22px] w-[22px] items-center justify-center rounded-[6px] border-2 ${
-              accepted ? "border-accent bg-accent" : "border-muted bg-surface"
-            }`}
-          >
-            {accepted ? <GravityIcon name="check" size={14} tone="accent-foreground" /> : null}
-          </View>
-          <Typography.Paragraph className="flex-1 text-sm text-foreground">
-            Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật
-          </Typography.Paragraph>
-        </Pressable>
+        {(() => {
+          const consentDisabled = !viewedTerms || !viewedPrivacy || submitting;
+          return (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: accepted, disabled: consentDisabled }}
+              accessibilityLabel="Đồng ý với điều khoản sử dụng và chính sách bảo mật"
+              disabled={consentDisabled}
+              onPress={() => setAccepted((prev) => !prev)}
+              className={`flex-row items-start gap-3 py-1 ${consentDisabled ? "opacity-50" : ""}`}
+            >
+              <View
+                className={`mt-0.5 h-[22px] w-[22px] items-center justify-center rounded-[6px] border-2 ${
+                  accepted ? "border-accent bg-accent" : "border-muted bg-surface"
+                }`}
+              >
+                {accepted ? <GravityIcon name="check" size={14} tone="accent-foreground" /> : null}
+              </View>
+              <Typography.Paragraph className="flex-1 text-sm text-foreground">
+                Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật (đã đọc cả hai tài liệu)
+              </Typography.Paragraph>
+            </Pressable>
+          );
+        })()}
         {error ? (
           <Typography.Paragraph className="text-sm text-danger">{error}</Typography.Paragraph>
         ) : null}

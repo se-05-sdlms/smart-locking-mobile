@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { Button, Checkbox, InputOTP, Label, LinkButton, Select, Typography } from "heroui-native";
+import { Button, InputOTP, Label, LinkButton, Typography } from "heroui-native";
 import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
 
 import { AuthField } from "@/components/auth/auth-field";
 import { AuthScreen } from "@/components/auth/auth-screen";
@@ -132,6 +132,7 @@ export function RegisterScreen(): JSX.Element {
   const [viewedPrivacy, setViewedPrivacy] = useState(false);
   const [lockers, setLockers] = useState<RegistrationLocker[]>([]);
   const [locker, setLocker] = useState<{ value: string; label: string }>();
+  const [lockerModalOpen, setLockerModalOpen] = useState(false);
   const [plans, setPlans] = useState<AccountPackage[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState("");
@@ -180,7 +181,13 @@ export function RegisterScreen(): JSX.Element {
 
   async function submit(): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
-    if (fullName.trim().length < 2 || !isValidPhone(phone) || !/^\S+@\S+\.\S+$/.test(normalizedEmail) || password.length < 8 || !locker) {
+    if (
+      fullName.trim().length < 2 ||
+      !isValidPhone(phone) ||
+      !/^\S+@\S+\.\S+$/.test(normalizedEmail) ||
+      password.length < 8 ||
+      !locker
+    ) {
       setError("Vui lòng kiểm tra lại thông tin đăng ký.");
       return;
     }
@@ -209,7 +216,10 @@ export function RegisterScreen(): JSX.Element {
         privacyVersion: LEGAL_VERSION,
         consentedAt: new Date().toISOString(),
       });
-      router.push({ pathname: "/verify-otp", params: { destination: normalizedEmail, flow: "register" } });
+      router.push({
+        pathname: "/verify-otp",
+        params: { destination: normalizedEmail, flow: "register" },
+      });
     } catch (submitError) {
       setError(getErrorMessage(submitError));
       setSubmitting(false);
@@ -281,32 +291,94 @@ export function RegisterScreen(): JSX.Element {
             confirmation && confirmation !== password ? "Mật khẩu xác nhận không khớp." : undefined
           }
         />
-        <View className="gap-1">
+        <View className="gap-1.5">
           <Label className="font-medium">Locker đăng ký</Label>
-          <Select presentation="bottom-sheet" value={locker} onValueChange={setLocker}>
-            <Select.Trigger className="h-14 w-full rounded-2xl border border-border bg-field">
-              <Select.Value
-                placeholder={lockers.length ? "Chọn locker gần bạn" : "Đang tải locker..."}
-              />
-              <Select.TriggerIndicator />
-            </Select.Trigger>
-            <Select.Portal>
-              <Select.Overlay />
-              <Select.Content presentation="bottom-sheet">
-                {lockers.map((item) => (
-                  <Select.Item
-                    key={item.id}
-                    value={item.id}
-                    label={`${item.code} · ${item.address}`}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Chọn locker gần bạn"
+            disabled={submitting}
+            onPress={() => setLockerModalOpen(true)}
+            className="h-14 w-full flex-row items-center justify-between rounded-xl border border-border bg-field px-4"
+          >
+            <Typography.Paragraph
+              className={`flex-1 pr-2 text-base ${locker ? "text-foreground" : "text-muted"}`}
+              numberOfLines={1}
+            >
+              {locker
+                ? locker.label
+                : lockers.length
+                  ? "Chọn locker gần bạn"
+                  : "Đang tải locker..."}
+            </Typography.Paragraph>
+            <GravityIcon name="chevron-right" size={18} tone="muted" />
+          </Pressable>
+
+          <Modal
+            visible={lockerModalOpen}
+            transparent
+            animationType="slide"
+            onRequestClose={() => setLockerModalOpen(false)}
+          >
+            <View className="flex-1 justify-end bg-black/50">
+              <Pressable className="flex-1" onPress={() => setLockerModalOpen(false)} />
+              <View className="max-h-[75%] rounded-t-[26px] border-t border-border bg-surface px-5 pb-8 pt-4">
+                <View className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-tertiary" />
+                <View className="mb-3 flex-row items-center justify-between">
+                  <Typography.Heading className="text-lg font-semibold text-foreground">
+                    Chọn locker gần bạn
+                  </Typography.Heading>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Đóng"
+                    onPress={() => setLockerModalOpen(false)}
+                    className="rounded-xl bg-surface-secondary px-3 py-1.5"
                   >
-                    <Select.ItemLabel />
-                    <Select.ItemDescription>{item.address}</Select.ItemDescription>
-                    <Select.ItemIndicator />
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select.Portal>
-          </Select>
+                    <Typography.Paragraph className="text-sm font-medium text-foreground">
+                      Đóng
+                    </Typography.Paragraph>
+                  </Pressable>
+                </View>
+                {lockers.length === 0 ? (
+                  <View className="items-center py-8">
+                    <Typography.Paragraph className="text-sm text-muted">
+                      Đang tải danh sách tủ khóa…
+                    </Typography.Paragraph>
+                  </View>
+                ) : (
+                  <ScrollView contentContainerClassName="gap-2.5 pb-2">
+                    {lockers.map((item) => {
+                      const selected = locker?.value === item.id;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          onPress={() => {
+                            setLocker({ value: item.id, label: `${item.code} · ${item.address}` });
+                            setLockerModalOpen(false);
+                          }}
+                          className={`flex-row items-center justify-between rounded-[16px] border p-4 ${
+                            selected
+                              ? "border-accent bg-accent-soft"
+                              : "border-border bg-surface-secondary/50"
+                          }`}
+                        >
+                          <View className="flex-1 pr-3">
+                            <Typography.Paragraph className="text-base font-semibold text-foreground">
+                              {item.code}
+                            </Typography.Paragraph>
+                            <Typography.Paragraph className="mt-0.5 text-xs text-muted">
+                              {item.address}
+                            </Typography.Paragraph>
+                          </View>
+                          {selected ? <GravityIcon name="check" size={18} tone="accent" /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </View>
+            </View>
+          </Modal>
         </View>
         <PackagePicker
           plans={plans}
@@ -347,18 +419,25 @@ export function RegisterScreen(): JSX.Element {
             </LinkButton.Label>
           </LinkButton>
         </View>
-        <Checkbox
-          className="items-start"
-          isDisabled={!viewedTerms || !viewedPrivacy || submitting}
-          isSelected={accepted}
-          onSelectedChange={setAccepted}
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: accepted, disabled: submitting }}
           accessibilityLabel="Đồng ý với điều khoản sử dụng và chính sách bảo mật"
+          disabled={submitting}
+          onPress={() => setAccepted((prev) => !prev)}
+          className="flex-row items-start gap-3 py-1"
         >
-          <Checkbox.Indicator />
-          <Typography.Paragraph className="flex-1">
-            Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật (đã đọc cả hai tài liệu)
+          <View
+            className={`mt-0.5 h-[22px] w-[22px] items-center justify-center rounded-[6px] border-2 ${
+              accepted ? "border-accent bg-accent" : "border-muted bg-surface"
+            }`}
+          >
+            {accepted ? <GravityIcon name="check" size={14} tone="accent-foreground" /> : null}
+          </View>
+          <Typography.Paragraph className="flex-1 text-sm text-foreground">
+            Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật
           </Typography.Paragraph>
-        </Checkbox>
+        </Pressable>
         {error ? (
           <Typography.Paragraph className="text-sm text-danger">{error}</Typography.Paragraph>
         ) : null}
@@ -376,7 +455,11 @@ export function RegisterScreen(): JSX.Element {
 
 export function VerifyOtpScreen(): JSX.Element {
   const { pendingRegistration, register, setPendingReset } = useAuth();
-  const { phone = "số điện thoại của bạn", destination, flow } = useLocalSearchParams<{
+  const {
+    phone = "số điện thoại của bạn",
+    destination,
+    flow,
+  } = useLocalSearchParams<{
     phone?: string;
     destination?: string;
     flow?: string;
@@ -426,7 +509,11 @@ export function VerifyOtpScreen(): JSX.Element {
     setMessage("");
     try {
       if (flow === "reset") await authApi.forgotPassword(String(phone));
-      else if (pendingRegistration) await authApi.requestRegistrationOtp(pendingRegistration.phoneNumber, pendingRegistration.email);
+      else if (pendingRegistration)
+        await authApi.requestRegistrationOtp(
+          pendingRegistration.phoneNumber,
+          pendingRegistration.email
+        );
       setMessage("Mã xác thực mới đã được gửi.");
     } catch (resendError) {
       setError(getErrorMessage(resendError));
@@ -437,7 +524,11 @@ export function VerifyOtpScreen(): JSX.Element {
   }
 
   return (
-    <AuthScreen canGoBack title={flow === "register" ? "Xác thực email" : "Xác thực SĐT"} description={`Nhập mã đã được gửi đến ${flow === "register" ? destination : phone}.`}>
+    <AuthScreen
+      canGoBack
+      title={flow === "register" ? "Xác thực email" : "Xác thực SĐT"}
+      description={`Nhập mã đã được gửi đến ${flow === "register" ? destination : phone}.`}
+    >
       <View className="items-center gap-7">
         <InputOTP
           maxLength={6}

@@ -36,10 +36,11 @@ export function LockerQrScannerModal({
   useEffect(() => {
     if (visible) {
       handledRef.current = false;
-      setScanError("");
+      const id = setTimeout(() => setScanError(""), 0);
       if (permission && !permission.granted && permission.canAskAgain) {
         void requestPermission();
       }
+      return () => clearTimeout(id);
     }
   }, [visible, permission, requestPermission]);
 
@@ -57,7 +58,7 @@ export function LockerQrScannerModal({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View className="flex-1 justify-end bg-black/70">
-        <View className="rounded-t-3xl bg-background p-5 pb-8">
+        <View className="rounded-t-[26px] bg-background p-5 pb-8">
           <View className="mb-3 flex-row items-center justify-between">
             <Typography.Heading className="text-lg font-semibold">
               Quét mã QR trên tủ
@@ -67,18 +68,19 @@ export function LockerQrScannerModal({
             </Button>
           </View>
           <Typography.Paragraph className="mb-4 text-sm text-muted">
-            Đưa camera vào tem QR dán trên cụm tủ để xác nhận bạn đang đứng trước tủ và mở ngăn ngay.
+            Đưa camera vào tem QR dán trên cụm tủ để xác nhận bạn đang đứng trước tủ và mở ngăn
+            ngay.
           </Typography.Paragraph>
 
           {!permission?.granted ? (
-            <View className="items-center gap-3 rounded-2xl border border-border p-6">
+            <View className="items-center gap-3 rounded-[20px] border border-border p-6">
               <Typography.Paragraph className="text-center text-sm">
                 Cần cấp quyền camera để quét mã QR trên tủ.
               </Typography.Paragraph>
               <Button onPress={() => void requestPermission()}>Cấp quyền camera</Button>
             </View>
           ) : (
-            <View className="h-72 overflow-hidden rounded-2xl bg-black">
+            <View className="h-72 overflow-hidden rounded-[20px] bg-black">
               <CameraView
                 style={{ flex: 1 }}
                 facing="back"

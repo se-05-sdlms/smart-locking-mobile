@@ -72,9 +72,7 @@ function IncidentRow({ item, nowMs }: { item: IncidentItem; nowMs: number }): JS
   const etaInfo = enRoute
     ? formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs)
     : null;
-  const etaText = enRoute
-    ? ` · ${etaInfo ?? "Đang đến, chưa có giờ dự kiến"}`
-    : "";
+  const etaText = enRoute ? ` · ${etaInfo ?? "Đang đến, chưa có giờ dự kiến"}` : "";
 
   return (
     <PressableFeedback

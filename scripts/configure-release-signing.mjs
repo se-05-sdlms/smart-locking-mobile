@@ -21,7 +21,7 @@ const withReleaseSigningConfig = source.replace(
   `    signingConfigs {
 ${signingBlock}    }
 
-    buildTypes {`,
+    buildTypes {`
 );
 
 if (withReleaseSigningConfig === source) {
@@ -37,7 +37,7 @@ const beforeBuildTypes = withReleaseSigningConfig.slice(0, buildTypesIndex);
 const buildTypesAndAfter = withReleaseSigningConfig.slice(buildTypesIndex);
 const configuredBuildTypes = buildTypesAndAfter.replace(
   /(^\s*release\s*\{[\s\S]*?^\s*)signingConfig signingConfigs\.debug/m,
-  "$1signingConfig signingConfigs.release",
+  "$1signingConfig signingConfigs.release"
 );
 
 if (configuredBuildTypes === buildTypesAndAfter) {

@@ -16,8 +16,10 @@ function loadHelper() {
     exports: module.exports,
     require: (id) => {
       if (id === "expo-router") return { router: { push: () => undefined } };
-      if (id === "@/features/account-packages/api") return { accountPackageApi: { subscribe: async () => ({}) } };
-      if (id === "@/features/account-packages/storage") return { saveSubscriptionCheckout: async () => undefined };
+      if (id === "@/features/account-packages/api")
+        return { accountPackageApi: { subscribe: async () => ({}) } };
+      if (id === "@/features/account-packages/storage")
+        return { saveSubscriptionCheckout: async () => undefined };
       throw new Error(`unexpected import ${id}`);
     },
   });
@@ -95,9 +97,21 @@ test("an invalid checkout is never opened or saved", async () => {
 test("failures never throw so registration is not affected", async () => {
   const subscribeAfterRegistration = loadHelper();
   const failing = [
-    { subscribe: async () => { throw new Error("network"); } },
-    { saveCheckout: async () => { throw new Error("storage"); } },
-    { openPayment: () => { throw new Error("navigation failed"); } },
+    {
+      subscribe: async () => {
+        throw new Error("network");
+      },
+    },
+    {
+      saveCheckout: async () => {
+        throw new Error("storage");
+      },
+    },
+    {
+      openPayment: () => {
+        throw new Error("navigation failed");
+      },
+    },
   ];
   for (const override of failing) {
     const { deps: d } = deps(override);

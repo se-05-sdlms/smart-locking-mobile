@@ -23,7 +23,9 @@ export function StatusBadge({
       accessibilityLabel={`Trạng thái: ${label}`}
       className="max-w-full self-start"
     >
-      <Typography.Paragraph className={`rounded-lg px-2 py-1 text-xs font-semibold ${tones[tone]}`}>
+      <Typography.Paragraph
+        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tones[tone]}`}
+      >
         {label}
       </Typography.Paragraph>
     </View>

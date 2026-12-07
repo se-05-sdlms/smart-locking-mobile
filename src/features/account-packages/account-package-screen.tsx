@@ -209,7 +209,10 @@ export function AccountPackageScreen(): JSX.Element {
       await saveSubscriptionCheckout(user.id, payment);
       if (!(await confirmPrice(expectedAmount, payment.amount))) return;
       await savePreferredPackage(user.id, planId).catch(() => undefined);
-      router.push({ pathname: "/subscription-payment/[id]", params: { id: payment.subscriptionId } });
+      router.push({
+        pathname: "/subscription-payment/[id]",
+        params: { id: payment.subscriptionId },
+      });
     } catch (e) {
       setPaymentError(e instanceof Error ? e.message : "Không thể mở thanh toán gói tài khoản.");
     } finally {

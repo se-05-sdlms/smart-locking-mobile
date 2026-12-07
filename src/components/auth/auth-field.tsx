@@ -23,7 +23,7 @@ export function AuthField({
         </InputGroup.Prefix>
         <InputGroup.Input
           {...props}
-          className="h-14 rounded-2xl border border-border bg-field"
+          className="h-14 rounded-xl border border-border bg-field"
           secureTextEntry={password && !visible}
         />
         {password && (

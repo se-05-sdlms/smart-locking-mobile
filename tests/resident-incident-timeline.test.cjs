@@ -75,7 +75,9 @@ function mountScreen(relPath, buildImports, options = {}) {
 
   const component = (name) => Object.assign(() => {}, { displayName: name });
   const tag = (type, props) =>
-    typeof type === "function" && !type.displayName ? type(props || {}) : { type, props: props || {} };
+    typeof type === "function" && !type.displayName
+      ? type(props || {})
+      : { type, props: props || {} };
 
   const compileTs = (file, extraCtx = {}) => {
     const mod = { exports: {} };
@@ -161,7 +163,13 @@ function mountScreen(relPath, buildImports, options = {}) {
       : Array.isArray(val)
         ? val.map(text).join(" ")
         : val
-          ? [text(val.props?.title), text(val.props?.detail), text(val.props?.value), text(val.props?.label), text(val.props?.children)]
+          ? [
+              text(val.props?.title),
+              text(val.props?.detail),
+              text(val.props?.value),
+              text(val.props?.label),
+              text(val.props?.children),
+            ]
               .filter(Boolean)
               .join(" ")
           : "";
@@ -172,7 +180,9 @@ function mountScreen(relPath, buildImports, options = {}) {
     text: () => text(tree),
     progressText: () => {
       const section = nodes(tree).find(
-        (n) => Array.isArray(n.props?.children) && n.props.children[0]?.props?.children === "Tiến độ xử lý"
+        (n) =>
+          Array.isArray(n.props?.children) &&
+          n.props.children[0]?.props?.children === "Tiến độ xử lý"
       );
       return text(section);
     },
@@ -209,7 +219,9 @@ function mountIncidentDetailScreen(detailOrGetter, options = {}) {
         ScrollView: component("ScrollView"),
         View: component("View"),
       },
-      "@/features/support/locker-support-card": { LockerSupportCard: component("LockerSupportCard") },
+      "@/features/support/locker-support-card": {
+        LockerSupportCard: component("LockerSupportCard"),
+      },
       "@/features/notifications/data-sync": { useMobileDataRevision: () => 0 },
     }),
     { ...options, apiResult: getDetail }
@@ -229,7 +241,12 @@ function mountIncidentListScreen(items, options = {}) {
         }),
       },
       "@/features/navigation/use-resident-feed": {
-        useResidentFeed: () => ({ items, refresh: () => {}, loadMore: () => {}, retryMore: () => {} }),
+        useResidentFeed: () => ({
+          items,
+          refresh: () => {},
+          loadMore: () => {},
+          retryMore: () => {},
+        }),
       },
     }),
     { ...options, apiResult: () => ({ items }) }
@@ -314,7 +331,9 @@ test("queued site visit never claims operator already departed", async (t) => {
   await h.flush();
   const rendered = h.text();
   assert.equal(rendered.includes("Nhân viên đã di chuyển tới tủ"), false);
-  assert.ok(rendered.includes("Chờ nhân viên xuất phát đến tủ") || rendered.includes("chờ điều phối"));
+  assert.ok(
+    rendered.includes("Chờ nhân viên xuất phát đến tủ") || rendered.includes("chờ điều phối")
+  );
 });
 
 test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenance has own step, Resolved shows summary", async (t) => {
@@ -322,15 +341,32 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
     baseDetail({
       workflowStage: 4,
       requiresSiteVisit: true,
-      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:30:00Z", departedAt: "2026-11-28T09:15:00Z" }),
+      activeDispatch: makeDispatch({
+        status: 1,
+        estimatedMinutes: 15,
+        estimatedArrivalAt: "2026-11-28T09:30:00Z",
+        departedAt: "2026-11-28T09:15:00Z",
+      }),
       actions: [
-        { id: "a1", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:15:00Z" },
+        {
+          id: "a1",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "OperatorEnRoute",
+          fromStatus: null,
+          toStatus: null,
+          notes: null,
+          createdAt: "2026-11-28T09:15:00Z",
+        },
       ],
     })
   );
   t.after(() => enRouteWithEta.unmount());
   await enRouteWithEta.flush();
-  assert.ok(enRouteWithEta.text().includes("Dự kiến đến lúc") || enRouteWithEta.text().includes("dự kiến đến lúc"));
+  assert.ok(
+    enRouteWithEta.text().includes("Dự kiến đến lúc") ||
+      enRouteWithEta.text().includes("dự kiến đến lúc")
+  );
 
   const enRouteNoEta = mountIncidentDetailScreen(
     baseDetail({
@@ -350,7 +386,16 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
       requiresSiteVisit: true,
       activeDispatch: makeDispatch({ status: 2, arrivedAt: "2026-11-28T09:25:00Z" }),
       actions: [
-        { id: "a2", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:25:00Z" },
+        {
+          id: "a2",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "OperatorOnSite",
+          fromStatus: null,
+          toStatus: null,
+          notes: null,
+          createdAt: "2026-11-28T09:25:00Z",
+        },
       ],
     })
   );
@@ -363,7 +408,16 @@ test("EnRoute shows ETA only when saved, OnSite shows arrived, WaitingMaintenanc
       workflowStage: 6,
       requiresSiteVisit: true,
       actions: [
-        { id: "a3", actionByUserId: "u", actionByName: "Hệ thống", actionType: "MaintenanceCreated", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:40:00Z" },
+        {
+          id: "a3",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "MaintenanceCreated",
+          fromStatus: null,
+          toStatus: null,
+          notes: null,
+          createdAt: "2026-11-28T09:40:00Z",
+        },
       ],
     })
   );
@@ -428,9 +482,26 @@ test("detail screen computes live remaining ETA minutes, updates over time, show
     status: 1,
     workflowStage: 4,
     requiresSiteVisit: true,
-    activeDispatch: makeDispatch({ status: 1, operatorUserId: "op-1", operatorName: "Hùng", estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z", affectedIncidentCount: 1 }),
+    activeDispatch: makeDispatch({
+      status: 1,
+      operatorUserId: "op-1",
+      operatorName: "Hùng",
+      estimatedMinutes: 15,
+      estimatedArrivalAt: "2026-11-28T09:15:00Z",
+      departedAt: "2026-11-28T09:00:00Z",
+      affectedIncidentCount: 1,
+    }),
     actions: [
-      { id: "a1", actionByUserId: "op-1", actionByName: "Nhân viên vận hành", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:00:00Z" },
+      {
+        id: "a1",
+        actionByUserId: "op-1",
+        actionByName: "Nhân viên vận hành",
+        actionType: "OperatorEnRoute",
+        fromStatus: null,
+        toStatus: null,
+        notes: null,
+        createdAt: "2026-11-28T09:00:00Z",
+      },
     ],
   });
 
@@ -459,9 +530,27 @@ test("detail screen computes live remaining ETA minutes, updates over time, show
     status: 1,
     workflowStage: 5,
     requiresSiteVisit: true,
-    activeDispatch: makeDispatch({ status: 2, operatorUserId: "op-1", operatorName: "Hùng", estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z", arrivedAt: "2026-11-28T09:16:00Z", affectedIncidentCount: 1 }),
+    activeDispatch: makeDispatch({
+      status: 2,
+      operatorUserId: "op-1",
+      operatorName: "Hùng",
+      estimatedMinutes: 15,
+      estimatedArrivalAt: "2026-11-28T09:15:00Z",
+      departedAt: "2026-11-28T09:00:00Z",
+      arrivedAt: "2026-11-28T09:16:00Z",
+      affectedIncidentCount: 1,
+    }),
     actions: [
-      { id: "a2", actionByUserId: "op-1", actionByName: "Nhân viên vận hành", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: null, createdAt: "2026-11-28T09:16:00Z" },
+      {
+        id: "a2",
+        actionByUserId: "op-1",
+        actionByName: "Nhân viên vận hành",
+        actionType: "OperatorOnSite",
+        fromStatus: null,
+        toStatus: null,
+        notes: null,
+        createdAt: "2026-11-28T09:16:00Z",
+      },
     ],
   });
   await h.triggerRefresh();
@@ -485,7 +574,12 @@ test("incident list screen synchronizes live ETA countdown copy and no-ETA wordi
       title: "Tủ lỗi nguồn",
       lockerCode: "LK-01",
       createdAt: "2026-11-28T09:00:00Z",
-      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
+      activeDispatch: makeDispatch({
+        status: 1,
+        estimatedMinutes: 15,
+        estimatedArrivalAt: "2026-11-28T09:15:00Z",
+        departedAt: "2026-11-28T09:00:00Z",
+      }),
     },
     {
       id: "inc-noeta",
@@ -526,7 +620,12 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: null,
       actions: [],
-      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
+      activeDispatch: makeDispatch({
+        status: 1,
+        estimatedMinutes: 15,
+        estimatedArrivalAt: "2026-11-28T09:15:00Z",
+        departedAt: "2026-11-28T09:00:00Z",
+      }),
     }),
     { nowMs: Date.parse("2026-11-28T09:05:00Z") }
   );
@@ -547,7 +646,11 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: null,
       actions: [],
-      activeDispatch: makeDispatch({ status: 2, departedAt: "2026-11-28T09:00:00Z", arrivedAt: "2026-11-28T09:10:00Z" }),
+      activeDispatch: makeDispatch({
+        status: 2,
+        departedAt: "2026-11-28T09:00:00Z",
+        arrivedAt: "2026-11-28T09:10:00Z",
+      }),
     })
   );
   t.after(() => staleStage5Open.unmount());
@@ -565,7 +668,12 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T09:02:00Z",
       actions: [],
-      activeDispatch: makeDispatch({ status: 1, estimatedMinutes: 15, estimatedArrivalAt: "2026-11-28T09:15:00Z", departedAt: "2026-11-28T09:00:00Z" }),
+      activeDispatch: makeDispatch({
+        status: 1,
+        estimatedMinutes: 15,
+        estimatedArrivalAt: "2026-11-28T09:15:00Z",
+        departedAt: "2026-11-28T09:00:00Z",
+      }),
     }),
     { nowMs: Date.parse("2026-11-28T09:05:00Z") }
   );
@@ -579,12 +687,66 @@ test("stage 4 or stage 5 without real ticket acknowledgement evidence never mark
 
 test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores prior trip actions while keeping history", async (t) => {
   const priorActions = [
-    { id: "a0", actionByUserId: "u", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Tạo báo cáo", createdAt: "2026-11-28T08:55:00Z" },
-    { id: "a1", actionByUserId: "u", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Tiếp nhận lần 1", createdAt: "2026-11-28T08:58:00Z" },
-    { id: "a2", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến 1", createdAt: "2026-11-28T09:00:00Z" },
-    { id: "a3", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: "Tới chuyến 1", createdAt: "2026-11-28T09:10:00Z" },
-    { id: "a4", actionByUserId: "u", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 1, toStatus: 3, notes: "Chuyển cấp", createdAt: "2026-11-28T09:15:00Z" },
-    { id: "a5", actionByUserId: "u", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 3, toStatus: 1, notes: "Mở lại xử lý", createdAt: "2026-11-28T09:30:00Z" },
+    {
+      id: "a0",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "Created",
+      fromStatus: null,
+      toStatus: 0,
+      notes: "Tạo báo cáo",
+      createdAt: "2026-11-28T08:55:00Z",
+    },
+    {
+      id: "a1",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "StatusChanged",
+      fromStatus: 0,
+      toStatus: 1,
+      notes: "Tiếp nhận lần 1",
+      createdAt: "2026-11-28T08:58:00Z",
+    },
+    {
+      id: "a2",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorEnRoute",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Đi chuyến 1",
+      createdAt: "2026-11-28T09:00:00Z",
+    },
+    {
+      id: "a3",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorOnSite",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Tới chuyến 1",
+      createdAt: "2026-11-28T09:10:00Z",
+    },
+    {
+      id: "a4",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "StatusChanged",
+      fromStatus: 1,
+      toStatus: 3,
+      notes: "Chuyển cấp",
+      createdAt: "2026-11-28T09:15:00Z",
+    },
+    {
+      id: "a5",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "StatusChanged",
+      fromStatus: 3,
+      toStatus: 1,
+      notes: "Mở lại xử lý",
+      createdAt: "2026-11-28T09:30:00Z",
+    },
   ];
 
   // 1. New Queued trip after reopen MUST NOT mark EnRoute or OnSite done from trip #1
@@ -619,10 +781,25 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
       workflowStage: 4,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T08:58:00Z",
-      activeDispatch: makeDispatch({ id: "disp-2", status: 1, estimatedMinutes: 20, estimatedArrivalAt: "2026-11-28T10:20:00Z", departedAt: "2026-11-28T10:00:00Z" }),
+      activeDispatch: makeDispatch({
+        id: "disp-2",
+        status: 1,
+        estimatedMinutes: 20,
+        estimatedArrivalAt: "2026-11-28T10:20:00Z",
+        departedAt: "2026-11-28T10:00:00Z",
+      }),
       actions: [
         ...priorActions,
-        { id: "a6", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến 2", createdAt: "2026-11-28T10:00:00Z" },
+        {
+          id: "a6",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "OperatorEnRoute",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Đi chuyến 2",
+          createdAt: "2026-11-28T10:00:00Z",
+        },
       ],
     }),
     { nowMs: Date.parse("2026-11-28T10:05:00Z") }
@@ -640,11 +817,36 @@ test("reopened ticket with new Queued, EnRoute, and OnSite dispatches ignores pr
       workflowStage: 5,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-28T08:58:00Z",
-      activeDispatch: makeDispatch({ id: "disp-2", status: 2, estimatedMinutes: 20, estimatedArrivalAt: "2026-11-28T10:20:00Z", departedAt: "2026-11-28T10:00:00Z", arrivedAt: "2026-11-28T10:15:00Z" }),
+      activeDispatch: makeDispatch({
+        id: "disp-2",
+        status: 2,
+        estimatedMinutes: 20,
+        estimatedArrivalAt: "2026-11-28T10:20:00Z",
+        departedAt: "2026-11-28T10:00:00Z",
+        arrivedAt: "2026-11-28T10:15:00Z",
+      }),
       actions: [
         ...priorActions,
-        { id: "a6", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến 2", createdAt: "2026-11-28T10:00:00Z" },
-        { id: "a7", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: "Tới chuyến 2", createdAt: "2026-11-28T10:15:00Z" },
+        {
+          id: "a6",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "OperatorEnRoute",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Đi chuyến 2",
+          createdAt: "2026-11-28T10:00:00Z",
+        },
+        {
+          id: "a7",
+          actionByUserId: "u",
+          actionByName: "Hệ thống",
+          actionType: "OperatorOnSite",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Tới chuyến 2",
+          createdAt: "2026-11-28T10:15:00Z",
+        },
       ],
     })
   );
@@ -664,10 +866,46 @@ test("post-maintenance queue and direct OnSite merge never leak prior trip miles
   const newArriveHm = formatHm(newArriveIso);
 
   const postMaintActions = [
-    { id: "pm-1", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến bảo trì trước", createdAt: priorDepartIso },
-    { id: "pm-2", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: "Có mặt chuyến trước", createdAt: priorArriveIso },
-    { id: "pm-3", actionByUserId: "u", actionByName: "Hệ thống", actionType: "MaintenanceCreated", fromStatus: null, toStatus: null, notes: "Tạo bảo trì", createdAt: "2026-11-28T09:45:00Z" },
-    { id: "pm-4", actionByUserId: "u", actionByName: "Hệ thống", actionType: "MaintenanceClosed", fromStatus: null, toStatus: null, notes: "Đóng bảo trì", createdAt: "2026-11-28T10:50:00Z" },
+    {
+      id: "pm-1",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorEnRoute",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Đi chuyến bảo trì trước",
+      createdAt: priorDepartIso,
+    },
+    {
+      id: "pm-2",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorOnSite",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Có mặt chuyến trước",
+      createdAt: priorArriveIso,
+    },
+    {
+      id: "pm-3",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "MaintenanceCreated",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Tạo bảo trì",
+      createdAt: "2026-11-28T09:45:00Z",
+    },
+    {
+      id: "pm-4",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "MaintenanceClosed",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Đóng bảo trì",
+      createdAt: "2026-11-28T10:50:00Z",
+    },
   ];
 
   // 1. Ticket returns to QueuedForSiteVisit (workflowStage: 3, activeDispatch: null) after closing maintenance
@@ -731,16 +969,90 @@ test("resolved ticket after post-maintenance direct OnSite shows only 18:10 arri
   const newArriveHm = formatHm(newArriveIso);
 
   const buildResolvedActions = ({ includeMaintClosed }) => [
-    { id: "r6-0", actionByUserId: "u", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Tạo", createdAt: "2026-11-28T09:30:00Z" },
-    { id: "r6-1", actionByUserId: "u", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Tiếp nhận", createdAt: "2026-11-28T09:32:00Z" },
-    { id: "r6-2", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorEnRoute", fromStatus: null, toStatus: null, notes: "Đi chuyến cũ", createdAt: priorDepartIso },
-    { id: "r6-3", actionByUserId: "u", actionByName: "Hệ thống", actionType: "OperatorOnSite", fromStatus: null, toStatus: null, notes: "Tới chuyến cũ", createdAt: priorArriveIso },
-    { id: "r6-4", actionByUserId: "u", actionByName: "Hệ thống", actionType: "MaintenanceCreated", fromStatus: null, toStatus: null, notes: "Tạo phiếu bảo trì", createdAt: maintCreatedIso },
+    {
+      id: "r6-0",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "Created",
+      fromStatus: null,
+      toStatus: 0,
+      notes: "Tạo",
+      createdAt: "2026-11-28T09:30:00Z",
+    },
+    {
+      id: "r6-1",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "StatusChanged",
+      fromStatus: 0,
+      toStatus: 1,
+      notes: "Tiếp nhận",
+      createdAt: "2026-11-28T09:32:00Z",
+    },
+    {
+      id: "r6-2",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorEnRoute",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Đi chuyến cũ",
+      createdAt: priorDepartIso,
+    },
+    {
+      id: "r6-3",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "OperatorOnSite",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Tới chuyến cũ",
+      createdAt: priorArriveIso,
+    },
+    {
+      id: "r6-4",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "MaintenanceCreated",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Tạo phiếu bảo trì",
+      createdAt: maintCreatedIso,
+    },
     ...(includeMaintClosed
-      ? [{ id: "r6-5", actionByUserId: "u", actionByName: "Hệ thống", actionType: "MaintenanceClosed", fromStatus: null, toStatus: null, notes: "Đã hoàn tất bước bảo trì kỹ thuật.", createdAt: maintClosedIso }]
+      ? [
+          {
+            id: "r6-5",
+            actionByUserId: "u",
+            actionByName: "Hệ thống",
+            actionType: "MaintenanceClosed",
+            fromStatus: null,
+            toStatus: null,
+            notes: "Đã hoàn tất bước bảo trì kỹ thuật.",
+            createdAt: maintClosedIso,
+          },
+        ]
       : []),
-    { id: "r6-6", actionByUserId: "u", actionByName: "Hệ thống", actionType: "DispatchSyncedOnSite", fromStatus: null, toStatus: null, notes: "Ghép thẳng OnSite", createdAt: newArriveIso },
-    { id: "r6-7", actionByUserId: "u", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 1, toStatus: 2, notes: "Đã xử lý xong", createdAt: resolvedIso },
+    {
+      id: "r6-6",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "DispatchSyncedOnSite",
+      fromStatus: null,
+      toStatus: null,
+      notes: "Ghép thẳng OnSite",
+      createdAt: newArriveIso,
+    },
+    {
+      id: "r6-7",
+      actionByUserId: "u",
+      actionByName: "Hệ thống",
+      actionType: "StatusChanged",
+      fromStatus: 1,
+      toStatus: 2,
+      notes: "Đã xử lý xong",
+      createdAt: resolvedIso,
+    },
   ];
 
   for (const includeMaintClosed of [true, false]) {
@@ -783,7 +1095,9 @@ test("resolved ticket after post-maintenance direct OnSite shows only 18:10 arri
 
 test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in chronological order and legacy missing schedule omits guessed time", async (t) => {
   const formatShort = (iso) =>
-    new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(
+      new Date(iso)
+    );
 
   const createdIso = "2026-11-30T14:40:33Z";
   const ackIso = "2026-11-30T14:41:26Z";
@@ -804,10 +1118,46 @@ test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in 
       acknowledgedAt: ackIso,
       activeDispatch: makeDispatch({ id: "disp-49e" }),
       actions: [
-        { id: "c1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: createdIso },
-        { id: "c2", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Nhân viên vận hành đã tiếp nhận và đang kiểm tra sự cố.", createdAt: ackIso },
-        { id: "c3", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "SiteVisitRequested", fromStatus: null, toStatus: null, notes: "Sự cố đã được xếp lịch hỗ trợ kiểm tra trực tiếp tại tủ.", createdAt: scheduleIso },
-        { id: "c4", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchAssigned", fromStatus: null, toStatus: null, notes: "Đã phân công nhân viên đến tủ.", createdAt: assignIso },
+        {
+          id: "c1",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "Created",
+          fromStatus: null,
+          toStatus: 0,
+          notes: "Hệ thống đã nhận báo cáo.",
+          createdAt: createdIso,
+        },
+        {
+          id: "c2",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "StatusChanged",
+          fromStatus: 0,
+          toStatus: 1,
+          notes: "Nhân viên vận hành đã tiếp nhận và đang kiểm tra sự cố.",
+          createdAt: ackIso,
+        },
+        {
+          id: "c3",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "SiteVisitRequested",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Sự cố đã được xếp lịch hỗ trợ kiểm tra trực tiếp tại tủ.",
+          createdAt: scheduleIso,
+        },
+        {
+          id: "c4",
+          actionByUserId: "op1",
+          actionByName: "Điều phối",
+          actionType: "DispatchAssigned",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Đã phân công nhân viên đến tủ.",
+          createdAt: assignIso,
+        },
       ],
     })
   );
@@ -828,10 +1178,18 @@ test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in 
   // Separate timestamps in chronological order: Created (21:40) -> Acknowledged (21:41) -> Scheduled (22:26), NOT 22:40
   const stepCreatedIdx = progress.indexOf(`Hệ thống đã nhận báo cáo ${createdLabel}`);
   const stepAckIdx = progress.indexOf(`Nhân viên vận hành đã tiếp nhận Tiếp nhận lúc ${ackLabel}`);
-  const stepScheduleIdx = progress.indexOf(`Đã xếp lịch kiểm tra tại tủ Xếp lịch lúc ${scheduleLabel}`);
+  const stepScheduleIdx = progress.indexOf(
+    `Đã xếp lịch kiểm tra tại tủ Xếp lịch lúc ${scheduleLabel}`
+  );
   assert.ok(stepCreatedIdx >= 0, `Expected created step with ${createdLabel} in: ${progress}`);
-  assert.ok(stepAckIdx > stepCreatedIdx, `Expected ack step (${ackLabel}) after created in: ${progress}`);
-  assert.ok(stepScheduleIdx > stepAckIdx, `Expected scheduled step (${scheduleLabel}) after ack in: ${progress}`);
+  assert.ok(
+    stepAckIdx > stepCreatedIdx,
+    `Expected ack step (${ackLabel}) after created in: ${progress}`
+  );
+  assert.ok(
+    stepScheduleIdx > stepAckIdx,
+    `Expected scheduled step (${scheduleLabel}) after ack in: ${progress}`
+  );
   // Scheduled step must NOT reuse createdAt (21:40) or DispatchAssigned (22:40)
   assert.equal(progress.includes(`Xếp lịch lúc ${createdLabel}`), false);
   assert.equal(progress.includes(`Xếp lịch lúc ${assignLabel}`), false);
@@ -849,10 +1207,46 @@ test("INC-49E1618A separates Created, Acknowledged, and Scheduled timestamps in 
       acknowledgedAt: ackIso,
       activeDispatch: null,
       actions: [
-        { id: "l1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: createdIso },
-        { id: "l2", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "StatusChanged", fromStatus: 0, toStatus: 1, notes: "Nhân viên vận hành đã tiếp nhận.", createdAt: ackIso },
-        { id: "l3", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchAssigned", fromStatus: null, toStatus: null, notes: "Đã phân công nhân viên đến tủ.", createdAt: assignIso },
-        { id: "l4", actionByUserId: "op1", actionByName: "Điều phối", actionType: "DispatchSynced", fromStatus: null, toStatus: null, notes: "Đã ghép vào chuyến hỗ trợ hiện có.", createdAt: assignIso },
+        {
+          id: "l1",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "Created",
+          fromStatus: null,
+          toStatus: 0,
+          notes: "Hệ thống đã nhận báo cáo.",
+          createdAt: createdIso,
+        },
+        {
+          id: "l2",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "StatusChanged",
+          fromStatus: 0,
+          toStatus: 1,
+          notes: "Nhân viên vận hành đã tiếp nhận.",
+          createdAt: ackIso,
+        },
+        {
+          id: "l3",
+          actionByUserId: "op1",
+          actionByName: "Điều phối",
+          actionType: "DispatchAssigned",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Đã phân công nhân viên đến tủ.",
+          createdAt: assignIso,
+        },
+        {
+          id: "l4",
+          actionByUserId: "op1",
+          actionByName: "Điều phối",
+          actionType: "DispatchSynced",
+          fromStatus: null,
+          toStatus: null,
+          notes: "Đã ghép vào chuyến hỗ trợ hiện có.",
+          createdAt: assignIso,
+        },
       ],
     })
   );
@@ -879,7 +1273,16 @@ test("submitted open ticket and en-route without ETA render required status/next
       requiresSiteVisit: false,
       activeDispatch: null,
       actions: [
-        { id: "o1", actionByUserId: "sys", actionByName: "Hệ thống", actionType: "Created", fromStatus: null, toStatus: 0, notes: "Hệ thống đã nhận báo cáo.", createdAt: "2026-11-30T17:30:00Z" },
+        {
+          id: "o1",
+          actionByUserId: "sys",
+          actionByName: "Hệ thống",
+          actionType: "Created",
+          fromStatus: null,
+          toStatus: 0,
+          notes: "Hệ thống đã nhận báo cáo.",
+          createdAt: "2026-11-30T17:30:00Z",
+        },
       ],
     })
   );
@@ -899,7 +1302,11 @@ test("submitted open ticket and en-route without ETA render required status/next
       workflowStage: 4,
       requiresSiteVisit: true,
       acknowledgedAt: "2026-11-30T17:32:00Z",
-      activeDispatch: makeDispatch({ id: "disp-noeta", status: 1, departedAt: "2026-11-30T17:35:00Z" }),
+      activeDispatch: makeDispatch({
+        id: "disp-noeta",
+        status: 1,
+        departedAt: "2026-11-30T17:35:00Z",
+      }),
       actions: [],
     })
   );
@@ -917,7 +1324,9 @@ test("resident new incident chips expose radio semantics and exclusive checked/s
     "expo-router": { router: { replace: () => {} }, useLocalSearchParams: () => ({}) },
     "react-native": { Linking: {}, ScrollView: component("ScrollView"), View: component("View") },
     "@/components/ui/resident-form": { ResidentForm: component("ResidentForm") },
-    "@/features/delivery-requests/api": { deliveryRequestApi: { getProfile: async () => ({ registeredLockerId: "lkr-1" }) } },
+    "@/features/delivery-requests/api": {
+      deliveryRequestApi: { getProfile: async () => ({ registeredLockerId: "lkr-1" }) },
+    },
     "@/features/incidents/api": { incidentApi: { create: async () => ({ id: "inc-1" }) } },
     "@/features/returns/api": { returnApi: { uploadImage: async () => "" } },
   }));
@@ -927,7 +1336,10 @@ test("resident new incident chips expose radio semantics and exclusive checked/s
   const radioGroup = h.nodes().find((n) => n.props?.accessibilityRole === "radiogroup");
   assert.equal(radioGroup?.props?.accessibilityLabel, "Loại vấn đề bạn đang gặp");
 
-  const getChips = () => h.nodes().filter((n) => n.type?.displayName === "Button" && n.props?.accessibilityRole === "radio");
+  const getChips = () =>
+    h
+      .nodes()
+      .filter((n) => n.type?.displayName === "Button" && n.props?.accessibilityRole === "radio");
   let chips = getChips();
   assert.equal(chips.length, 7);
   const initialDefault = chips.find((c) => c.props.accessibilityLabel === "Không mở được ngăn");
@@ -945,5 +1357,9 @@ test("resident new incident chips expose radio semantics and exclusive checked/s
   assert.equal(afterOther?.props.accessibilityState?.selected, true);
   assert.equal(afterDefault?.props.accessibilityState?.checked, false);
   assert.equal(afterDefault?.props.accessibilityState?.selected, false);
-  assert.equal(chips.filter((c) => c.props.accessibilityState?.checked || c.props.accessibilityState?.selected).length, 1);
+  assert.equal(
+    chips.filter((c) => c.props.accessibilityState?.checked || c.props.accessibilityState?.selected)
+      .length,
+    1
+  );
 });

@@ -24,10 +24,18 @@ export async function readSubscriptionCheckout(
   if (!value) return null;
   try {
     const payment = JSON.parse(value) as Partial<SubscriptionCheckout> | null;
-    if (!payment || payment.subscriptionId !== subscriptionId ||
-      typeof payment.checkoutUrl !== "string" || !/^https?:\/\//i.test(payment.checkoutUrl) ||
-      typeof payment.amount !== "number" || !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
-      typeof payment.orderCode !== "number" || !Number.isSafeInteger(payment.orderCode)) return null;
+    if (
+      !payment ||
+      payment.subscriptionId !== subscriptionId ||
+      typeof payment.checkoutUrl !== "string" ||
+      !/^https?:\/\//i.test(payment.checkoutUrl) ||
+      typeof payment.amount !== "number" ||
+      !Number.isSafeInteger(payment.amount) ||
+      payment.amount <= 0 ||
+      typeof payment.orderCode !== "number" ||
+      !Number.isSafeInteger(payment.orderCode)
+    )
+      return null;
     return payment as SubscriptionCheckout;
   } catch {
     return null;
@@ -38,7 +46,11 @@ export async function saveSubscriptionCheckout(
   userId: string,
   payment: SubscriptionCheckout
 ): Promise<void> {
-  await SecureStore.setItemAsync(checkoutKey(userId, payment.subscriptionId), JSON.stringify(payment), {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  await SecureStore.setItemAsync(
+    checkoutKey(userId, payment.subscriptionId),
+    JSON.stringify(payment),
+    {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    }
+  );
 }

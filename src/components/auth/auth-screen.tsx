@@ -51,7 +51,7 @@ export function AuthScreen({
             <View className="mb-6 items-center">
               <BoxoraLogo />
             </View>
-            <Card className="rounded-t-[32px] rounded-b-none px-6 pb-7 pt-8">
+            <Card className="rounded-t-[26px] rounded-b-none px-6 pb-7 pt-8">
               <Card.Header className="mb-7 items-center gap-2">
                 <Typography.Heading className="text-center text-3xl tracking-tight">
                   {title}

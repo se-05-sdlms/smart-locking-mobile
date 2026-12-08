@@ -66,14 +66,14 @@
 
 ### Main Screens
 
-* **Authentication** — registers and signs in residents using a phone number and OTP.
-* **Home Dashboard** — displays parcel summaries, notifications, and important locker status updates.
-* **Parcel List** — shows active, completed, overdue, and historical parcels.
-* **Parcel Details** — displays parcel information, storage status, assigned compartment, and retrieval methods.
-* **Package Retrieval** — supports Personal QR Code, One-Time Password, and Remote App Unlock.
-* **Notifications** — receives parcel and locker updates through Firebase Cloud Messaging.
-* **Delivery Preferences** — allows residents to configure Auto or Manual delivery approval.
-* **Profile & Settings** — manages resident information, security settings, and application preferences.
+- **Authentication** — registers and signs in residents using a phone number and OTP.
+- **Home Dashboard** — displays parcel summaries, notifications, and important locker status updates.
+- **Parcel List** — shows active, completed, overdue, and historical parcels.
+- **Parcel Details** — displays parcel information, storage status, assigned compartment, and retrieval methods.
+- **Package Retrieval** — supports Personal QR Code, One-Time Password, and Remote App Unlock.
+- **Notifications** — receives parcel and locker updates through Firebase Cloud Messaging.
+- **Delivery Preferences** — allows residents to configure Auto or Manual delivery approval.
+- **Profile & Settings** — manages resident information, security settings, and application preferences.
 
 ---
 
@@ -84,11 +84,11 @@
 
 ### Requirements
 
-* Flutter SDK 3.22
-* Dart SDK 3.4+
-* Android Studio or Visual Studio Code
-* Android emulator, iOS simulator, or physical device
-* Xcode for iOS development on macOS
+- Flutter SDK 3.22
+- Dart SDK 3.4+
+- Android Studio or Visual Studio Code
+- Android emulator, iOS simulator, or physical device
+- Xcode for iOS development on macOS
 
 ### Installation
 
@@ -128,8 +128,8 @@ flutter devices
 flutter run -d <DEVICE_ID>
 ```
 
-* App target: Android, iOS, emulator, simulator, or physical device
-* Backend URL: update according to the local or deployed Backend environment
+- App target: Android, iOS, emulator, simulator, or physical device
+- Backend URL: update according to the local or deployed Backend environment
 
 </details>
 
@@ -138,18 +138,18 @@ flutter run -d <DEVICE_ID>
 <details open>
 <summary><strong>🧰 Tech Stack</strong></summary>
 
-| Category                | Technology                           |
-| ----------------------- | ------------------------------------ |
-| Framework               | Flutter 3.22                         |
-| Language                | Dart 3.4+                            |
-| Architecture            | Clean Architecture                   |
-| State management        | BLoC                                 |
-| Networking              | Dio                                  |
-| Realtime                | SignalR Client for Flutter           |
-| Push notifications      | Firebase Cloud Messaging             |
-| Local storage           | Project-specific implementation      |
-| Testing                 | Flutter Test, BLoC Test, Mockito      |
-| Supported platforms     | Android, iOS                         |
+| Category            | Technology                       |
+| ------------------- | -------------------------------- |
+| Framework           | Flutter 3.22                     |
+| Language            | Dart 3.4+                        |
+| Architecture        | Clean Architecture               |
+| State management    | BLoC                             |
+| Networking          | Dio                              |
+| Realtime            | SignalR Client for Flutter       |
+| Push notifications  | Firebase Cloud Messaging         |
+| Local storage       | Project-specific implementation  |
+| Testing             | Flutter Test, BLoC Test, Mockito |
+| Supported platforms | Android, iOS                     |
 
 </details>
 
@@ -296,8 +296,8 @@ smart-locking-mobile/
 <details open>
 <summary><strong>👥 Development Team</strong></summary>
 
-* **Project code:** `SDLMS`
-* **Group:** `SE_05`
+- **Project code:** `SDLMS`
+- **Group:** `SE_05`
 
 ### Supervisor
 

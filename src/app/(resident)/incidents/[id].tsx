@@ -102,7 +102,10 @@ export default function IncidentDetailScreen(): JSX.Element {
         {!item && !error ? <Skeleton className="h-96 rounded-3xl" /> : null}
         {item ? (
           <>
-            <LockerSupportCard lockerCode={item.lockerCode} reference={item.referenceCode ?? item.id} />
+            <LockerSupportCard
+              lockerCode={item.lockerCode}
+              reference={item.referenceCode ?? item.id}
+            />
 
             <View className="gap-3">
               <Typography.Heading className="text-xl">{item.title}</Typography.Heading>
@@ -176,18 +179,13 @@ export default function IncidentDetailScreen(): JSX.Element {
                 <Card>
                   <Card.Body className="gap-4">
                     {actions.map((action) => (
-                      <View
-                        key={action.id}
-                        className="gap-1 border-l-2 border-default-300 pl-3"
-                      >
+                      <View key={action.id} className="gap-1 border-l-2 border-default-300 pl-3">
                         <Typography.Heading className="text-sm">
                           {ACTION_LABELS[action.actionType] ?? action.actionType}
                         </Typography.Heading>
                         <Typography.Paragraph className="text-xs text-muted">
-                          {action.actionByName === "Hệ thống"
-                            ? "Hệ thống"
-                            : "Bộ phận vận hành"}{" "}
-                          · {formatDateTimeLabel(action.createdAt) ?? ""}
+                          {action.actionByName === "Hệ thống" ? "Hệ thống" : "Bộ phận vận hành"} ·{" "}
+                          {formatDateTimeLabel(action.createdAt) ?? ""}
                         </Typography.Paragraph>
                         {action.notes ? (
                           <Typography.Paragraph className="text-sm">
@@ -287,8 +285,7 @@ function deriveIncidentState(item: IncidentDetail): DerivedIncidentState {
     stage === 5 ||
     actions.some((a) => SITE_ACTIONS.has(a.actionType));
   const ackActionIso =
-    actions.find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)
-      ?.createdAt ?? null;
+    actions.find((a) => a.actionType === "StatusChanged" && a.toStatus === 1)?.createdAt ?? null;
   const ackIso = item.acknowledgedAt ?? ackActionIso;
   const isAcknowledged =
     Boolean(item.acknowledgedAt) ||
@@ -324,7 +321,8 @@ function buildStatusSummary(
       "Nhân viên đang đến tủ",
       "Nhân viên kiểm tra tại tủ",
       "warning",
-      formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs) ?? "Chưa có giờ đến dự kiến"
+      formatEtaCountdown(item.activeDispatch?.estimatedArrivalAt, nowMs) ??
+        "Chưa có giờ đến dự kiến"
     );
   }
   if (stage === 3 || item.activeDispatch?.status === 0) {
@@ -345,7 +343,9 @@ function StatusSummaryCard({ summary }: { summary: StatusSummary }): JSX.Element
     <Card className={cardClass}>
       <Card.Body className="gap-2">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Typography.Paragraph className="text-xs text-muted">Trạng thái hiện tại</Typography.Paragraph>
+          <Typography.Paragraph className="text-xs text-muted">
+            Trạng thái hiện tại
+          </Typography.Paragraph>
           <StatusBadge label={summary.statusLabel} tone={summary.tone} />
         </View>
         <View className="flex-row flex-wrap items-baseline justify-between gap-2">
@@ -373,9 +373,7 @@ function buildAcknowledgedStep(
   siteWorkflow: boolean
 ): ProgressStep {
   return {
-    title: isAcknowledged
-      ? "Nhân viên vận hành đã tiếp nhận"
-      : "Chờ nhân viên vận hành tiếp nhận",
+    title: isAcknowledged ? "Nhân viên vận hành đã tiếp nhận" : "Chờ nhân viên vận hành tiếp nhận",
     detail:
       !siteWorkflow && (stage === 1 || stage === 2)
         ? ackTime
@@ -396,14 +394,28 @@ function buildAcknowledgedStep(
 
 function buildProgressSteps(
   item: IncidentDetail,
-  { stage, resolved, escalated, actions, siteWorkflow, isAcknowledged, ackIso }: DerivedIncidentState,
+  {
+    stage,
+    resolved,
+    escalated,
+    actions,
+    siteWorkflow,
+    isAcknowledged,
+    ackIso,
+  }: DerivedIncidentState,
   nowMs: number = Date.now()
 ): ProgressStep[] {
-  const hasMaintenance =
-    stage === 6 || actions.some((a) => a.actionType === "MaintenanceCreated");
+  const hasMaintenance = stage === 6 || actions.some((a) => a.actionType === "MaintenanceCreated");
   const createdDetail = formatDateTimeLabel(item.createdAt) ?? "";
   const ackTime = formatDateTimeLabel(ackIso);
-  const ackStep = buildAcknowledgedStep(stage, isAcknowledged, ackTime, resolved, escalated, siteWorkflow);
+  const ackStep = buildAcknowledgedStep(
+    stage,
+    isAcknowledged,
+    ackTime,
+    resolved,
+    escalated,
+    siteWorkflow
+  );
   const steps: ProgressStep[] = [];
 
   if (!siteWorkflow) {
@@ -495,8 +507,7 @@ function buildProgressSteps(
           (dispatch.status === 2 && Boolean(dispatch.departedAt))
         : Boolean(enRouteAction) || stage === 4);
     const onSiteDone =
-      canInspectTrip &&
-      (dispatch ? dispatch.status === 2 : Boolean(onSiteAction) || stage === 5);
+      canInspectTrip && (dispatch ? dispatch.status === 2 : Boolean(onSiteAction) || stage === 5);
     const etaInfo =
       isAcknowledged && stage === 4 && (!dispatch || dispatch.status === 1)
         ? formatEtaCountdown(dispatch?.estimatedArrivalAt, nowMs)
@@ -546,12 +557,10 @@ function buildProgressSteps(
         enRouteAction?.createdAt ?? (enRouteDone ? dispatch?.departedAt : null)
       );
       steps.push({
-        title: !enRouteDone
-          ? "Chờ nhân viên xuất phát đến tủ"
-          : "Nhân viên đang đến tủ",
+        title: !enRouteDone ? "Chờ nhân viên xuất phát đến tủ" : "Nhân viên đang đến tủ",
         detail:
           isAcknowledged && stage === 4
-            ? etaInfo ?? "Chưa có giờ đến dự kiến"
+            ? (etaInfo ?? "Chưa có giờ đến dự kiến")
             : enRouteDone
               ? enRouteTime
                 ? `Ghi nhận lúc ${enRouteTime}`
@@ -560,11 +569,7 @@ function buildProgressSteps(
                 ? "Đã xếp lịch, đang chờ nhân viên xuất phát."
                 : "Nhân viên vận hành sẽ tiếp nhận trước khi xuất phát.",
         done: enRouteDone,
-        current:
-          !resolved &&
-          !escalated &&
-          isAcknowledged &&
-          (stage === 4 || stage === 3),
+        current: !resolved && !escalated && isAcknowledged && (stage === 4 || stage === 3),
       });
     }
 
@@ -624,7 +629,7 @@ function buildProgressSteps(
   steps.push({
     title: "Đã giải quyết",
     detail: resolved
-      ? item.resolutionSummary ?? "Sự cố đã được giải quyết."
+      ? (item.resolutionSummary ?? "Sự cố đã được giải quyết.")
       : siteWorkflow
         ? "Sự cố sẽ được đóng sau khi xử lý xong."
         : "Sẽ cập nhật ngay khi hoàn tất.",

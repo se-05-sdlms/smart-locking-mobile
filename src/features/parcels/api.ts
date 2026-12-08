@@ -31,9 +31,10 @@ export const parcelApi = {
     apiRequest<PageResponse<ParcelStatusHistory>>(`/parcels/${id}/history?pageSize=100`, {
       authenticated: true,
     }).then(pageItems),
-  unlockPickup: (id: string) =>
+  unlockPickup: (id: string, scannedLockerCode?: string) =>
     apiRequest<PickupUnlockResponse>(`/parcels/${id}/unlock-pickup`, {
       method: "POST",
       authenticated: true,
+      ...(scannedLockerCode ? { body: JSON.stringify({ scannedLockerCode }) } : {}),
     }),
 };

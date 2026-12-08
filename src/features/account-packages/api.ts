@@ -13,10 +13,26 @@ export const accountPackageApi = {
     }).then((subscription) => subscription ?? null),
   getHistory: () =>
     apiRequest<ResidentSubscription[]>("/resident-subscriptions/history", { authenticated: true }),
-  subscribe: (planId: string) =>
+  getLockerOptions: (lockerId: string) =>
+    apiRequest<{
+      lockerId: string;
+      lockerCode: string;
+      lockerName: string;
+      lockerAddress: string;
+      totalCompartments: number;
+      availableCompartments: number;
+      plans: Array<
+        AccountPackage & {
+          isEligible: boolean;
+          ineligibleReason?: string | null;
+          isRenewal?: boolean;
+        }
+      >;
+    }>(`/lockers/${lockerId}/subscription-options`, { authenticated: true }),
+  subscribe: (planId: string, lockerId?: string) =>
     apiRequest<SubscriptionCheckout>("/resident-subscriptions/subscribe", {
       method: "POST",
       authenticated: true,
-      body: JSON.stringify({ planId }),
+      body: JSON.stringify({ planId, ...(lockerId ? { lockerId } : {}) }),
     }),
 };

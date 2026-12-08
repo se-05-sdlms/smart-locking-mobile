@@ -1,24 +1,28 @@
 /** Native navigator colors mirror the semantic tokens in global.css. */
 export const residentPalette = {
   light: {
-    canvas: "#FFFFFF",
-    surface: "#F6F7F9",
-    border: "#E7E9ED",
-    text: "#171717",
-    muted: "#626973",
-    accent: "#EA580C",
+    canvas: "#F5F5F7",
+    surface: "#FFFFFF",
+    surfaceSecondary: "#EFEFF2",
+    border: "#E5E5EA",
+    text: "#1D1D1F",
+    muted: "#6E6E73",
+    accent: "#D9480F",
     accentText: "#C2410C",
-    soft: "#FFF1E8",
+    accentForeground: "#FFFFFF",
+    soft: "#FFF2EB",
   },
   dark: {
-    canvas: "#111214",
-    surface: "#1B1D21",
-    border: "#363B44",
-    text: "#F4F5F7",
-    muted: "#A6ADB8",
+    canvas: "#0F1012",
+    surface: "#1A1B1E",
+    surfaceSecondary: "#24262B",
+    border: "#2E3138",
+    text: "#F5F5F7",
+    muted: "#A1A1A6",
     accent: "#FB923C",
     accentText: "#FB923C",
-    soft: "#38251B",
+    accentForeground: "#141416",
+    soft: "#332016",
   },
 } as const;
 
@@ -28,4 +32,5 @@ export const residentLayout = {
   sectionGap: 24,
   radius: 12,
   cardRadius: 20,
+  sheetRadius: 26,
 } as const;

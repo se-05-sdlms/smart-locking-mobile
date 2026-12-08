@@ -7,7 +7,7 @@ import type { SubscriptionCheckout } from "@/features/account-packages/types";
 export type RegistrationPackageResult = "activated" | "payment-opened" | "skipped" | "failed";
 
 type Dependencies = {
-  subscribe: (planId: string) => Promise<SubscriptionCheckout>;
+  subscribe: (planId: string, lockerId?: string) => Promise<SubscriptionCheckout>;
   saveCheckout: (userId: string, payment: SubscriptionCheckout) => Promise<void>;
   openPayment: (subscriptionId: string) => void;
 };
@@ -33,11 +33,12 @@ const isValidPayment = (payment: SubscriptionCheckout): boolean =>
 export async function subscribeAfterRegistration(
   userId: string,
   planId: string | null | undefined,
-  dependencies: Dependencies = defaults
+  dependencies: Dependencies = defaults,
+  lockerId?: string | null
 ): Promise<RegistrationPackageResult> {
   if (!planId) return "skipped";
   try {
-    const payment = await dependencies.subscribe(planId);
+    const payment = await dependencies.subscribe(planId, lockerId ?? undefined);
     if (payment.activated) return "activated";
     if (!isValidPayment(payment)) return "failed";
     // Persist before navigating so the QR screen can reopen the same checkout.

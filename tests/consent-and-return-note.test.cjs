@@ -108,8 +108,12 @@ function setupRegisterHarness(overrides = {}) {
   const ui = new Proxy(
     {
       Button: Object.assign(makeComponent("Button"), { Label: makeComponent("Button.Label") }),
-      LinkButton: Object.assign(makeComponent("LinkButton"), { Label: makeComponent("LinkButton.Label") }),
-      Checkbox: Object.assign(makeComponent("Checkbox"), { Indicator: makeComponent("Checkbox.Indicator") }),
+      LinkButton: Object.assign(makeComponent("LinkButton"), {
+        Label: makeComponent("LinkButton.Label"),
+      }),
+      Checkbox: Object.assign(makeComponent("Checkbox"), {
+        Indicator: makeComponent("Checkbox.Indicator"),
+      }),
       Select: Object.assign(makeComponent("Select"), {
         Trigger: makeComponent("Select.Trigger"),
         Value: makeComponent("Select.Value"),
@@ -132,9 +136,7 @@ function setupRegisterHarness(overrides = {}) {
   );
 
   const authApiMock = {
-    getRegistrationLockers: async () => [
-      { id: "locker-1", code: "L01", address: "123 Main St" },
-    ],
+    getRegistrationLockers: async () => [{ id: "locker-1", code: "L01", address: "123 Main St" }],
     requestRegistrationOtp: async (phone) => {
       otpRequests.push(phone);
       if (overrides.otpError) throw overrides.otpError;
@@ -149,7 +151,7 @@ function setupRegisterHarness(overrides = {}) {
       jsxs: (type, props) => ({ type, props }),
     },
     "heroui-native": ui,
-    "react-native": { View: "View", ScrollView: "ScrollView" },
+    "react-native": { Modal: "Modal", Pressable: "Pressable", View: "View", ScrollView: "ScrollView" },
     "expo-router": {
       router: {
         push: (r) => routes.push({ action: "push", route: r }),
@@ -185,7 +187,9 @@ function setupRegisterHarness(overrides = {}) {
 
   const isType = (n, name) => n.type === name || n.type?.displayName === name;
   const findNodes = (predicate) =>
-    collectNodes(tree).filter(typeof predicate === "string" ? (n) => isType(n, predicate) : predicate);
+    collectNodes(tree).filter(
+      typeof predicate === "string" ? (n) => isType(n, predicate) : predicate
+    );
 
   return {
     render,
@@ -199,23 +203,44 @@ function setupRegisterHarness(overrides = {}) {
       overrides.otpError = err;
     },
     setFullName(val) {
-      findNodes((n) => isType(n, "AuthField") && n.props?.label === "Họ và tên")[0].props.onChangeText(val);
+      findNodes(
+        (n) => isType(n, "AuthField") && n.props?.label === "Họ và tên"
+      )[0].props.onChangeText(val);
       render();
     },
     setPhone(val) {
-      findNodes((n) => isType(n, "AuthField") && n.props?.label === "Số điện thoại")[0].props.onChangeText(val);
+      findNodes(
+        (n) => isType(n, "AuthField") && n.props?.label === "Số điện thoại"
+      )[0].props.onChangeText(val);
+      render();
+    },
+    setEmail(val) {
+      findNodes(
+        (n) => isType(n, "AuthField") && String(n.props?.label ?? "").startsWith("Email")
+      )[0].props.onChangeText(val);
       render();
     },
     setPassword(val) {
-      findNodes((n) => isType(n, "AuthField") && n.props?.label === "Mật khẩu")[0].props.onChangeText(val);
+      findNodes(
+        (n) => isType(n, "AuthField") && n.props?.label === "Mật khẩu"
+      )[0].props.onChangeText(val);
       render();
     },
     setConfirm(val) {
-      findNodes((n) => isType(n, "AuthField") && n.props?.label === "Xác nhận mật khẩu")[0].props.onChangeText(val);
+      findNodes(
+        (n) => isType(n, "AuthField") && n.props?.label === "Xác nhận mật khẩu"
+      )[0].props.onChangeText(val);
       render();
     },
     setLocker(item) {
-      findNodes("Select")[0].props.onValueChange(item);
+      findNodes(
+        (n) => isType(n, "Pressable") && n.props?.accessibilityLabel === "Chọn locker gần bạn"
+      )[0].props.onPress();
+      render();
+      const option = findNodes(
+        (n) => isType(n, "Pressable") && JSON.stringify(n).includes(item.code ?? "L01")
+      )[0];
+      if (option) option.props.onPress();
       render();
     },
     clickTerms() {
@@ -227,7 +252,11 @@ function setupRegisterHarness(overrides = {}) {
       render();
     },
     acceptConsent(val = true) {
-      findNodes("Checkbox")[0].props.onSelectedChange(val);
+      const cb = findNodes(
+        (n) => isType(n, "Pressable") && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      const current = Boolean(cb.props?.accessibilityState?.checked);
+      if (current !== Boolean(val)) cb.props.onPress();
       render();
     },
     async submit() {
@@ -245,8 +274,19 @@ describe("Terms & Privacy legal consent gate & validation", () => {
   test("checkbox is disabled until both Terms and Privacy links have been opened", () => {
     const h = setupRegisterHarness();
 
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
-    const getSubmitButton = () => h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
+    const getSubmitButton = () =>
+      h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
 
     // 1. Initial state: neither document viewed
     assert.equal(getCheckbox().props.isDisabled, true);
@@ -255,21 +295,44 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // 2. Open only Terms
     h.clickTerms();
     assert.equal(h.routes[0].route, "/legal/terms");
-    assert.equal(getCheckbox().props.isDisabled, true, "Checkbox must remain disabled when only Terms is viewed");
+    assert.equal(
+      getCheckbox().props.isDisabled,
+      true,
+      "Checkbox must remain disabled when only Terms is viewed"
+    );
     assert.equal(getSubmitButton().props.isDisabled, true);
 
     // 3. Open Privacy as well
     h.clickPrivacy();
     assert.equal(h.routes[1].route, "/legal/privacy");
-    assert.equal(getCheckbox().props.isDisabled, false, "Checkbox must become enabled when both documents are viewed");
-    assert.equal(getSubmitButton().props.isDisabled, true, "Submit button must still be disabled before checking consent");
+    assert.equal(
+      getCheckbox().props.isDisabled,
+      false,
+      "Checkbox must become enabled when both documents are viewed"
+    );
+    assert.equal(
+      getSubmitButton().props.isDisabled,
+      true,
+      "Submit button must still be disabled before checking consent"
+    );
   });
 
   test("submit button is enabled only after consent checkbox is accepted", () => {
     const h = setupRegisterHarness();
 
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
-    const getSubmitButton = () => h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
+    const getSubmitButton = () =>
+      h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
 
     // Open both documents
     h.clickTerms();
@@ -278,7 +341,11 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Checkbox is enabled, now toggle accepted
     h.acceptConsent(true);
     assert.equal(getCheckbox().props.isSelected, true);
-    assert.equal(getSubmitButton().props.isDisabled, false, "Submit button should be enabled after consent accepted");
+    assert.equal(
+      getSubmitButton().props.isDisabled,
+      false,
+      "Submit button should be enabled after consent accepted"
+    );
 
     // Unchecking disables submit again
     h.acceptConsent(false);
@@ -291,8 +358,11 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Fill valid fields
     h.setFullName("Trần Minh Cường");
     h.setPhone("0912 345 678");
+    h.setEmail("resident@example.com");
     h.setPassword("ValidPass123");
     h.setConfirm("ValidPass123");
+    await new Promise((r) => setTimeout(r, 10));
+    h.render();
     h.setLocker({ value: "locker-1", label: "Tủ 1" });
 
     // Open legal docs & accept consent
@@ -327,7 +397,7 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Navigated to verify-otp
     const lastRoute = h.routes[h.routes.length - 1];
     assert.equal(lastRoute.route.pathname, "/verify-otp");
-    assert.equal(lastRoute.route.params.phone, "0912345678");
+    assert.equal(lastRoute.route.params.destination, "resident@example.com");
     assert.equal(lastRoute.route.params.flow, "register");
   });
 
@@ -372,8 +442,11 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     // Fill valid info
     h.setFullName("Trần Minh Cường");
     h.setPhone("0912345678");
+    h.setEmail("resident@example.com");
     h.setPassword("ValidPass123");
     h.setConfirm("ValidPass123");
+    await new Promise((r) => setTimeout(r, 10));
+    h.render();
     h.setLocker({ value: "locker-1", label: "Tủ 1" });
 
     // Open legal docs and check consent
@@ -381,8 +454,19 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     h.clickPrivacy();
     h.acceptConsent(true);
 
-    const getSubmitButton = () => h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
-    const getCheckbox = () => h.findNodes("Checkbox")[0];
+    const getSubmitButton = () =>
+      h.findNodes((n) => n.type?.displayName === "Button" && n.props?.size === "lg")[0];
+    const getCheckbox = () => {
+      const cb = h.findNodes(
+        (n) => n.type === "Pressable" && n.props?.accessibilityRole === "checkbox"
+      )[0];
+      return {
+        props: {
+          isDisabled: cb.props.disabled,
+          isSelected: cb.props.accessibilityState?.checked,
+        },
+      };
+    };
 
     // Trigger failed submit
     await h.submit();
@@ -393,9 +477,17 @@ describe("Terms & Privacy legal consent gate & validation", () => {
     assert.equal(errorNode.props.children, "Lỗi kết nối OTP từ nhà mạng");
 
     // Consent checkbox must still be checked and not disabled
-    assert.equal(getCheckbox().props.isSelected, true, "Consent must remain accepted after submit error");
+    assert.equal(
+      getCheckbox().props.isSelected,
+      true,
+      "Consent must remain accepted after submit error"
+    );
     assert.equal(getCheckbox().props.isDisabled, false, "Consent checkbox must remain usable");
-    assert.equal(getSubmitButton().props.isDisabled, false, "Submit button must remain enabled for retry");
+    assert.equal(
+      getSubmitButton().props.isDisabled,
+      false,
+      "Submit button must remain enabled for retry"
+    );
 
     // Retry succeeds when error is cleared
     h.setOtpError(null);
@@ -465,7 +557,10 @@ function setupReturnHarness() {
     "heroui-native": ui,
     "react-native": {
       Linking: {},
+      Modal: "Modal",
+      Pressable: "Pressable",
       ScrollView: "ScrollView",
+      TextInput: "TextInput",
       View: "View",
     },
     "@/components/ui/resident-form": { ResidentForm: "ResidentForm" },
@@ -509,7 +604,11 @@ function setupReturnHarness() {
     creates,
     routes,
     async takePhoto() {
-      const photoBtn = collectNodes(tree).find((n) => n.type === ui.Button);
+      const photoBtn = collectNodes(tree).find(
+        (n) =>
+          (n.type === ui.Button || n.type === "Button") &&
+          JSON.stringify(n).includes("Mở camera")
+      );
       await photoBtn.props.onPress();
       await this.flush();
     },
@@ -554,15 +653,23 @@ describe("Return note validator & draft preservation", () => {
       h.submit();
       await h.flush();
 
-      assert.equal(h.uploads.length, 0, `Must not upload on whitespace note: ${JSON.stringify(invalidNote)}`);
-      assert.equal(h.creates.length, 0, `Must not create on whitespace note: ${JSON.stringify(invalidNote)}`);
+      assert.equal(
+        h.uploads.length,
+        0,
+        `Must not upload on whitespace note: ${JSON.stringify(invalidNote)}`
+      );
+      assert.equal(
+        h.creates.length,
+        0,
+        `Must not create on whitespace note: ${JSON.stringify(invalidNote)}`
+      );
 
       const textField = h.findNodes("TextField")[0];
       assert.equal(textField.props.isInvalid, true);
 
-      const fieldError = h.findNodes("FieldError").find(
-        (n) => n.props?.children && n.props.children.includes("ghi chú")
-      );
+      const fieldError = h
+        .findNodes("FieldError")
+        .find((n) => n.props?.children && n.props.children.includes("ghi chú"));
       assert.ok(fieldError, "FieldError must be rendered for note");
       assert.equal(fieldError.props.children, "Hãy nhập ghi chú về món đồ cần gửi.");
       assert.equal(fieldError.props.textProps.accessibilityRole, "alert");
@@ -581,13 +688,7 @@ describe("Return note validator & draft preservation", () => {
       },
     });
 
-    const blankVariants = [
-      "",
-      " ",
-      "\t\n",
-      "\u00A0\u00A0",
-      " \u3000 ",
-    ];
+    const blankVariants = ["", " ", "\t\n", "\u00A0\u00A0", " \u3000 "];
 
     for (const blank of blankVariants) {
       await assert.rejects(
@@ -810,7 +911,10 @@ describe("ProblemDetails error mapper & field assignments", () => {
       status: 400,
       code: "validation/invalid_input",
       errors: {
-        phoneNumber: ["Số điện thoại phải gồm 10 chữ số.", "Số điện thoại không được chứa ký tự đặc biệt."],
+        phoneNumber: [
+          "Số điện thoại phải gồm 10 chữ số.",
+          "Số điện thoại không được chứa ký tự đặc biệt.",
+        ],
         note: ["Ghi chú tối đa 200 ký tự."],
         termsVersion: ["Phiên bản điều khoản không được hỗ trợ."],
         // Malformed fields that must be ignored
@@ -840,7 +944,10 @@ describe("ProblemDetails error mapper & field assignments", () => {
 
   test("ProblemDetails falls back from unknown code to detail, then message, then standard fallback", async () => {
     // 1. Unknown code with detail
-    const h1 = setupApiErrorHarness({ code: "custom/unknown_code", detail: "Chi tiết lỗi tuỳ chỉnh" }, 422);
+    const h1 = setupApiErrorHarness(
+      { code: "custom/unknown_code", detail: "Chi tiết lỗi tuỳ chỉnh" },
+      422
+    );
     await assert.rejects(h1.parse(), (err) => {
       assert.equal(err.code, "custom/unknown_code");
       assert.equal(err.message, "Chi tiết lỗi tuỳ chỉnh");
@@ -849,7 +956,10 @@ describe("ProblemDetails error mapper & field assignments", () => {
     });
 
     // 2. Unknown code with message (when detail is absent or empty)
-    const h2 = setupApiErrorHarness({ code: "custom/unknown_code", detail: "   ", message: "Thông báo từ backend" }, 422);
+    const h2 = setupApiErrorHarness(
+      { code: "custom/unknown_code", detail: "   ", message: "Thông báo từ backend" },
+      422
+    );
     await assert.rejects(h2.parse(), (err) => {
       assert.equal(err.message, "Thông báo từ backend");
       return true;

@@ -14,7 +14,7 @@ import {
 } from "heroui-native";
 import type { JSX } from "react";
 import { useRef, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { Linking, ScrollView, TextInput, View } from "react-native";
 import { ResidentForm } from "@/components/ui/resident-form";
 import { ParcelImage } from "@/components/ui/parcel-image";
 import { SafeAreaView } from "@/components/ui/themed-safe-area-view";
@@ -26,6 +26,12 @@ import { returnApi } from "@/features/returns/api";
 export default function NewReturnScreen(): JSX.Element {
   const [photo, setPhoto] = useState("");
   const [note, setNote] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
+  const [recipientLookup, setRecipientLookup] = useState<{
+    status: "idle" | "loading" | "found" | "not_found" | "error";
+    fullName?: string | null;
+    message?: string;
+  }>({ status: "idle" });
   const [stage, setStage] = useState<"idle" | "uploading" | "creating">("idle");
   const [photoError, setPhotoError] = useState("");
   const [noteError, setNoteError] = useState("");
@@ -90,7 +96,7 @@ export default function NewReturnScreen(): JSX.Element {
         uploaded.current = { uri: photo, url };
       }
       setStage("creating");
-      const created = await returnApi.create(url, trimmedNote);
+      const created = await returnApi.create(url, trimmedNote, recipientPhone.trim() || undefined);
       router.replace({ pathname: "/returns/[id]", params: { id: created.id } });
     } catch (error) {
       setSubmitError(
@@ -113,6 +119,60 @@ export default function NewReturnScreen(): JSX.Element {
         >
           <ScreenHeader title="Tạo yêu cầu gửi đồ" />
           <FlowSteps labels={["Thông tin", "Gửi vào tủ", "Hoàn tất"]} active={0} />
+          <View className="gap-2">
+            <Typography.Paragraph className="font-medium">
+              SĐT người nhận (không bắt buộc)
+            </Typography.Paragraph>
+            <View className="flex-row gap-2">
+              <View className="flex-1">
+                <TextInput
+                  className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+                  placeholder="VD: 0900000002 (để trống nếu dùng mã 6 số)"
+                  keyboardType="phone-pad"
+                  value={recipientPhone}
+                  onChangeText={(val: string) => {
+                    setRecipientPhone(val);
+                    setRecipientLookup({ status: "idle" });
+                  }}
+                />
+              </View>
+              <Button
+                variant="secondary"
+                isDisabled={!recipientPhone.trim() || recipientLookup.status === "loading"}
+                onPress={async () => {
+                  setRecipientLookup({ status: "loading" });
+                  try {
+                    const res = await returnApi.resolveRecipient(recipientPhone);
+                    setRecipientLookup(
+                      res.registered
+                        ? { status: "found", fullName: res.fullName }
+                        : { status: "not_found" }
+                    );
+                  } catch (e) {
+                    setRecipientLookup({
+                      status: "error",
+                      message: e instanceof Error ? e.message : "Không thể kiểm tra SĐT.",
+                    });
+                  }
+                }}
+              >
+                Kiểm tra
+              </Button>
+            </View>
+            {recipientLookup.status === "found" ? (
+              <Typography.Paragraph className="text-xs font-medium text-success">
+                ✓ Người nhận đã đăng ký: {recipientLookup.fullName} (vẫn kèm mã 6 số dự phòng)
+              </Typography.Paragraph>
+            ) : recipientLookup.status === "not_found" ? (
+              <Typography.Paragraph className="text-xs text-muted">
+                SĐT chưa có tài khoản — hệ thống sẽ tự tạo mã 6 số để người nhận lấy đồ.
+              </Typography.Paragraph>
+            ) : recipientLookup.status === "error" ? (
+              <Typography.Paragraph className="text-xs text-danger">
+                {recipientLookup.message}
+              </Typography.Paragraph>
+            ) : null}
+          </View>
           <View className="gap-2">
             <Typography.Paragraph nativeID="return-photo-label" className="font-medium">
               Ảnh món đồ

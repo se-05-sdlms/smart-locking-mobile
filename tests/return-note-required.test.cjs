@@ -84,7 +84,7 @@ function screen() {
     },
     "expo-router": { router: { replace: (route) => routes.push(route) } },
     "heroui-native": ui,
-    "react-native": { Linking: {}, ScrollView: "ScrollView", View: "View" },
+    "react-native": { Linking: {}, ScrollView: "ScrollView", TextInput: "TextInput", View: "View" },
     "@/components/ui/resident-form": { ResidentForm: "ResidentForm" },
     "@/components/ui/parcel-image": { ParcelImage: "ParcelImage" },
     "@/components/ui/themed-safe-area-view": { SafeAreaView: "SafeAreaView" },
@@ -123,7 +123,7 @@ function screen() {
     find: (type) => nodes(tree).filter((node) => node.type === type),
     async photo() {
       await nodes(tree)
-        .find((node) => node.type === ui.Button)
+        .find((node) => node.type === ui.Button && JSON.stringify(node).includes("Mở camera"))
         .props.onPress();
       await this.flush();
     },
@@ -174,7 +174,7 @@ test("actual screen trims note, blocks duplicate submit and retains photo/note/u
   assert.equal(h.uploads.length, 1);
   h.uploads[0].response.resolve("https://example.test/photo.jpg");
   await h.flush();
-  assert.deepEqual(h.creates[0].args, ["https://example.test/photo.jpg", "Sách gửi trả"]);
+  assert.deepEqual(h.creates[0].args, ["https://example.test/photo.jpg", "Sách gửi trả", undefined]);
   h.creates[0].response.reject(new Error("Mất kết nối"));
   await h.flush();
   assert.equal(h.find("ParcelImage")[0].props.uri, "file://photo.jpg");

@@ -20,7 +20,7 @@ test("registration exposes both legal routes and gates consent until both are op
   const screen = read("src/features/auth/screens.tsx");
   assert.match(screen, /router\.push\("\/legal\/terms"\)/);
   assert.match(screen, /router\.push\("\/legal\/privacy"\)/);
-  assert.match(screen, /isDisabled=\{!viewedTerms \|\| !viewedPrivacy \|\| submitting\}/);
+  assert.match(screen, /const consentDisabled = !viewedTerms \|\| !viewedPrivacy \|\| submitting/);
 });
 
 test("registration sends versioned UTC consent fields with the API request", () => {

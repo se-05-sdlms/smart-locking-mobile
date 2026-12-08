@@ -66,14 +66,14 @@
 
 ### Các màn hình chính
 
-* **Authentication** — đăng ký và đăng nhập cư dân bằng số điện thoại và OTP.
-* **Home Dashboard** — hiển thị tổng quan bưu kiện, thông báo và các cập nhật quan trọng của tủ.
-* **Danh sách bưu kiện** — hiển thị bưu kiện đang hoạt động, đã hoàn thành, quá hạn và lịch sử.
-* **Chi tiết bưu kiện** — hiển thị thông tin bưu kiện, trạng thái lưu trữ, ngăn tủ và phương thức nhận hàng.
-* **Nhận bưu kiện** — hỗ trợ Personal QR Code, One-Time Password và Remote App Unlock.
-* **Thông báo** — nhận cập nhật bưu kiện và trạng thái tủ qua Firebase Cloud Messaging.
-* **Tùy chọn giao hàng** — cho phép cư dân cấu hình chế độ phê duyệt giao hàng Auto hoặc Manual.
-* **Hồ sơ & Cài đặt** — quản lý thông tin cư dân, thiết lập bảo mật và tùy chọn ứng dụng.
+- **Authentication** — đăng ký và đăng nhập cư dân bằng số điện thoại và OTP.
+- **Home Dashboard** — hiển thị tổng quan bưu kiện, thông báo và các cập nhật quan trọng của tủ.
+- **Danh sách bưu kiện** — hiển thị bưu kiện đang hoạt động, đã hoàn thành, quá hạn và lịch sử.
+- **Chi tiết bưu kiện** — hiển thị thông tin bưu kiện, trạng thái lưu trữ, ngăn tủ và phương thức nhận hàng.
+- **Nhận bưu kiện** — hỗ trợ Personal QR Code, One-Time Password và Remote App Unlock.
+- **Thông báo** — nhận cập nhật bưu kiện và trạng thái tủ qua Firebase Cloud Messaging.
+- **Tùy chọn giao hàng** — cho phép cư dân cấu hình chế độ phê duyệt giao hàng Auto hoặc Manual.
+- **Hồ sơ & Cài đặt** — quản lý thông tin cư dân, thiết lập bảo mật và tùy chọn ứng dụng.
 
 ---
 
@@ -84,11 +84,11 @@
 
 ### Yêu cầu
 
-* Flutter SDK 3.22
-* Dart SDK 3.4+
-* Android Studio hoặc Visual Studio Code
-* Android emulator, iOS simulator hoặc thiết bị thật
-* Xcode để phát triển iOS trên macOS
+- Flutter SDK 3.22
+- Dart SDK 3.4+
+- Android Studio hoặc Visual Studio Code
+- Android emulator, iOS simulator hoặc thiết bị thật
+- Xcode để phát triển iOS trên macOS
 
 ### Cài đặt
 
@@ -128,8 +128,8 @@ flutter devices
 flutter run -d <DEVICE_ID>
 ```
 
-* App target: Android, iOS, emulator, simulator hoặc thiết bị thật
-* Backend URL: cập nhật theo môi trường Backend local hoặc đã deploy
+- App target: Android, iOS, emulator, simulator hoặc thiết bị thật
+- Backend URL: cập nhật theo môi trường Backend local hoặc đã deploy
 
 </details>
 
@@ -138,18 +138,18 @@ flutter run -d <DEVICE_ID>
 <details open>
 <summary><strong>🧰 Công nghệ</strong></summary>
 
-| Nhóm                    | Công nghệ                            |
-| ----------------------- | ------------------------------------ |
-| Framework               | Flutter 3.22                         |
-| Language                | Dart 3.4+                            |
-| Architecture            | Clean Architecture                   |
-| State management        | BLoC                                 |
-| Networking              | Dio                                  |
-| Realtime                | SignalR Client cho Flutter           |
-| Push notification       | Firebase Cloud Messaging             |
-| Local storage           | Theo implementation của project      |
-| Testing                 | Flutter Test, BLoC Test, Mockito      |
-| Nền tảng hỗ trợ         | Android, iOS                         |
+| Nhóm              | Công nghệ                        |
+| ----------------- | -------------------------------- |
+| Framework         | Flutter 3.22                     |
+| Language          | Dart 3.4+                        |
+| Architecture      | Clean Architecture               |
+| State management  | BLoC                             |
+| Networking        | Dio                              |
+| Realtime          | SignalR Client cho Flutter       |
+| Push notification | Firebase Cloud Messaging         |
+| Local storage     | Theo implementation của project  |
+| Testing           | Flutter Test, BLoC Test, Mockito |
+| Nền tảng hỗ trợ   | Android, iOS                     |
 
 </details>
 
@@ -282,12 +282,12 @@ smart-locking-mobile/
 <details open>
 <summary><strong>🔗 Repo và tài liệu liên quan</strong></summary>
 
-| Thành phần           | Liên kết                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------- |
-| GitHub Organization  | [se-05-sdlms](https://github.com/se-05-sdlms)                                                        |
-| Frontend             | [smart-locking-fe](https://github.com/se-05-sdlms/smart-locking-fe)                                  |
-| Backend              | [smart-locking-be](https://github.com/se-05-sdlms/smart-locking-be)                                  |
-| Tài liệu dự án       | [Google Drive](https://drive.google.com/drive/folders/1M3OPsm2NxAi7WnAfsKgV4MQEMRy5rOsa?usp=sharing) |
+| Thành phần          | Liên kết                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| GitHub Organization | [se-05-sdlms](https://github.com/se-05-sdlms)                                                        |
+| Frontend            | [smart-locking-fe](https://github.com/se-05-sdlms/smart-locking-fe)                                  |
+| Backend             | [smart-locking-be](https://github.com/se-05-sdlms/smart-locking-be)                                  |
+| Tài liệu dự án      | [Google Drive](https://drive.google.com/drive/folders/1M3OPsm2NxAi7WnAfsKgV4MQEMRy5rOsa?usp=sharing) |
 
 </details>
 
@@ -296,8 +296,8 @@ smart-locking-mobile/
 <details open>
 <summary><strong>👥 Nhóm phát triển</strong></summary>
 
-* **Mã dự án:** `SDLMS`
-* **Nhóm:** `SE_05`
+- **Mã dự án:** `SDLMS`
+- **Nhóm:** `SE_05`
 
 ### Giảng viên hướng dẫn
 

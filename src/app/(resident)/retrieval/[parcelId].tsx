@@ -8,6 +8,7 @@ import { SafeAreaView } from "@/components/ui/themed-safe-area-view";
 
 import { GravityIcon } from "@/components/icons/gravity-icon";
 import { ActionError } from "@/components/ui/action-error";
+import { LockerQrScannerModal } from "@/components/ui/locker-qr-scanner-modal";
 import { FlowSteps, IncidentAction, ScreenHeader } from "@/components/ui/resident-ui";
 import { parcelApi } from "@/features/parcels/api";
 import type { ParcelDetail } from "@/features/parcels/types";
@@ -25,6 +26,7 @@ export default function RetrievalScreen(): JSX.Element {
   const [step, setStep] = useState<Step>("ready");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [qrModalVisible, setQrModalVisible] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState<{ id: string; message: string } | null>(null);
   const loadInFlight = useRef<{ id: string } | null>(null);
@@ -61,16 +63,22 @@ export default function RetrievalScreen(): JSX.Element {
       loadInFlight.current = null;
     };
   }, [load]);
-  const unlock = async () => {
+  const unlock = () => {
     if (submitting || loading || currentLoadError || !parcel || parcel.id !== id) return;
     if (parcel?.status === "Removed") {
       setError("Bưu kiện đã được thu hồi khỏi tủ.");
       return;
     }
+    setError("");
+    setQrModalVisible(true);
+  };
+
+  const handleQrScanned = async (scannedLockerCode: string) => {
+    setQrModalVisible(false);
     setSubmitting(true);
     setError("");
     try {
-      const response = await parcelApi.unlockPickup(id);
+      const response = await parcelApi.unlockPickup(id, scannedLockerCode);
       if (response.result !== "Succeeded")
         throw new Error(response.failureReason ?? "Không thể mở ngăn.");
       setAccessEventId(response.accessEventId);
@@ -297,6 +305,11 @@ export default function RetrievalScreen(): JSX.Element {
           <ActionError message={currentLoadError} busy={loading} onRetry={() => void load()} />
         </View>
       ) : null}
+      <LockerQrScannerModal
+        visible={qrModalVisible}
+        onClose={() => setQrModalVisible(false)}
+        onScanned={(code) => void handleQrScanned(code)}
+      />
     </SafeAreaView>
   );
 }

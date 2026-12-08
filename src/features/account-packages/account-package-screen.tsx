@@ -22,6 +22,7 @@ import {
 import type { ResidentSubscription, SubscriptionCheckout } from "@/features/account-packages/types";
 import { usePackagePlans } from "@/features/account-packages/use-package-plans";
 import { useAuth } from "@/features/auth/auth-context";
+import { deliveryRequestApi } from "@/features/delivery-requests/api";
 import { useMobileDataRevision } from "@/features/notifications/data-sync";
 
 const formatDate = (value: string): string =>
@@ -68,6 +69,7 @@ export function AccountPackageScreen(): JSX.Element {
   const [current, setCurrent] = useState<ResidentSubscription | null>(null);
   const [history, setHistory] = useState<ResidentSubscription[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [registeredLockerId, setRegisteredLockerId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [paymentError, setPaymentError] = useState("");
@@ -88,11 +90,15 @@ export function AccountPackageScreen(): JSX.Element {
         setLoading(true);
         setLoadError("");
         try {
-          const [subscription, subscriptions, preference] = await Promise.all([
+          const [subscription, subscriptions, preference, profile] = await Promise.all([
             accountPackageApi.getCurrent(),
             accountPackageApi.getHistory(),
             readPreferredPackage(user.id).catch(() => null),
+            deliveryRequestApi.getProfile().catch(() => null),
           ]);
+          if (profile?.registeredLockerId) {
+            setRegisteredLockerId(profile.registeredLockerId);
+          }
           const restored = await Promise.all(
             subscriptions
               .filter((item) => item.status === "PendingPayment")
@@ -191,7 +197,7 @@ export function AccountPackageScreen(): JSX.Element {
         }
         if (!(await confirmPrice(displayedAmount, plan.price))) return;
         expectedAmount = plan.price;
-        payment = await accountPackageApi.subscribe(plan.id);
+        payment = await accountPackageApi.subscribe(plan.id, registeredLockerId ?? undefined);
       }
       if (payment.activated === true) {
         if (payment.amount !== 0) throw new Error("Số tiền kích hoạt gói không hợp lệ.");
@@ -209,7 +215,10 @@ export function AccountPackageScreen(): JSX.Element {
       await saveSubscriptionCheckout(user.id, payment);
       if (!(await confirmPrice(expectedAmount, payment.amount))) return;
       await savePreferredPackage(user.id, planId).catch(() => undefined);
-      router.push({ pathname: "/subscription-payment/[id]", params: { id: payment.subscriptionId } });
+      router.push({
+        pathname: "/subscription-payment/[id]",
+        params: { id: payment.subscriptionId },
+      });
     } catch (e) {
       setPaymentError(e instanceof Error ? e.message : "Không thể mở thanh toán gói tài khoản.");
     } finally {

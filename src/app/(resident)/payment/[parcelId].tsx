@@ -103,11 +103,13 @@ export default function PaymentScreen(): JSX.Element {
   }, [pendingId]);
   usePaymentPolling(Boolean(pendingId), checkPayment);
   const succeededId = state?.success ? transaction?.id : undefined;
-  useFocusEffect(useCallback(() => {
-    if (!succeededId) return;
-    invalidateMobileData();
-    router.replace({ pathname: "/payments/[id]", params: { id: succeededId } });
-  }, [succeededId]));
+  useFocusEffect(
+    useCallback(() => {
+      if (!succeededId) return;
+      invalidateMobileData();
+      router.replace({ pathname: "/payments/[id]", params: { id: succeededId } });
+    }, [succeededId])
+  );
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView
@@ -149,10 +151,14 @@ export default function PaymentScreen(): JSX.Element {
             ) : null}
             {state?.pending && (qrExpired || !transaction?.qrCode) ? (
               <Typography.Paragraph className="text-muted">
-                Mã VietQR hiện không khả dụng. Bạn có thể yêu cầu mã mới sau khi giao dịch cũ hết hạn.
+                Mã VietQR hiện không khả dụng. Bạn có thể yêu cầu mã mới sau khi giao dịch cũ hết
+                hạn.
               </Typography.Paragraph>
             ) : null}
-            {!paid && parcel.overdueChargeId && !state?.success && (qrExpired || !transaction?.qrCode) ? (
+            {!paid &&
+            parcel.overdueChargeId &&
+            !state?.success &&
+            (qrExpired || !transaction?.qrCode) ? (
               <Button isDisabled={busy} onPress={() => void pay()}>
                 <Button.Label>{busy ? "Đang xử lý..." : "Hiện mã VietQR"}</Button.Label>
               </Button>
